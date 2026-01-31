@@ -37,19 +37,24 @@
                   {{with .Form.Errors.Get "customerId"}}
                   <label class="text-danger">{{.}}</label>
                   {{end}}
-                  <input
-                    type="text"
-                    name="customerId"
-                    class="form-control"
-                    placeholder="Customer ID"
-                    aria-label="Customer ID"
-                    id="customerId"
-                    value=""
-                    required
-                  />
-                  <div class="invalid-feedback">Please enter customer Id!</div>
+                  <div class="input-group has-validation">
+                    <span class="input-group-text" id="inputGroupPrepend"><i class="bi bi-person-badge"></i></span>
+                    <input
+                      type="text"
+                      name="customerId"
+                      class="form-control"
+                      placeholder="Customer ID"
+                      aria-label="Customer ID"
+                      id="customerId"
+                      value=""
+                      required
+                    />
+                    <div class="invalid-feedback">Please enter customer Id!</div>
+                  </div>
                 </div>
                 <div class="col-12">
+                  <div class="input-group has-validation">
+                    <span class="input-group-text" id="inputGroupPrepend"><i class="bi bi-cash-stack"></i></span>
                     <input 
                     class="form-control" 
                     name="balance"
@@ -60,51 +65,59 @@
                     aria-label="Balance" 
                     disabled readonly
                     >
-                    <small id="balErr" class="text-danger"></small>
+                    <div class="invalid-feedback">Please enter balance!</div>
                   </div>
+                  <small id="balErr" class="text-danger"></small>
+                </div>
                 <div class="col-12">
                     {{with .Form.Errors.Get "month"}}
                     <label class="text-danger">{{.}}</label>
                     {{end}}
-                    <select id="month" name="month" class="form-select">
-                        <option selected>The Month</option>
-                        <option value="January">January</option>
-                        <option value="February">February</option>
-                        <option value="March">March</option>
-                        <option value="Apirl">Apirl</option>
-                        <option value="May">May</option>
-                        <option value="June">June</option>
-                        <option value="July">July</option>
-                        <option value="August">August</option>
-                        <option value="September">September</option>
-                        <option value="October">October</option>
-                        <option value="November">November</option>
-                        <option value="December">December</option>
-                    </select>
-                    <div class="invalid-feedback">Please choose the month!</div>
+                    <div class="input-group has-validation">
+                      <span class="input-group-text" id="inputGroupPrepend"><i class="bi bi-calendar"></i></span>
+                      <select id="month" name="month" class="form-select" required>
+                          <option selected value="">Select Month</option>
+                          <option value="January">January</option>
+                          <option value="February">February</option>
+                          <option value="March">March</option>
+                          <option value="Apirl">Apirl</option>
+                          <option value="May">May</option>
+                          <option value="June">June</option>
+                          <option value="July">July</option>
+                          <option value="August">August</option>
+                          <option value="September">September</option>
+                          <option value="October">October</option>
+                          <option value="November">November</option>
+                          <option value="December">December</option>
+                      </select>
+                      <div class="invalid-feedback">Please choose the month!</div>
+                    </div>
                 </div>
                 <div class="col-12">
                   {{with .Form.Errors.Get "payingamount"}}
                   <label class="text-danger">{{.}}</label>
                   {{end}}
-                  <input
-                    type="text"
-                    name="payingamount"
-                    class="form-control"
-                    placeholder="Paying Amount"
-                    aria-label="Paying Amount"
-                    id="payingAmount"
-                    value=""
-                    required readonly
-                  />
-                  <div class="invalid-feedback">
-                    Please enter customer's paying amount!
+                  <div class="input-group has-validation">
+                    <span class="input-group-text" id="inputGroupPrepend"><i class="bi bi-currency-dollar"></i></span>
+                    <input
+                      type="text"
+                      name="payingamount"
+                      class="form-control"
+                      placeholder="Paying Amount"
+                      aria-label="Paying Amount"
+                      id="payingAmount"
+                      value=""
+                      required
+                    />
+                    <div class="invalid-feedback">
+                      Please enter customer's paying amount!
+                    </div>
                   </div>
                   <small id="pAmountInfo" class="text-danger"></small>
                 </div>
               <div class="col-12">
                 <button id="btn-addPay" class="btn btn-primary w-100" type="submit">
-                  {{$meta.Button}}
+                  <i class="bi bi-cash-coin"></i> {{$meta.Button}}
                 </button>
               </div>
             </form>

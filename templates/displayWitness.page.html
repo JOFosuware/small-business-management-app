@@ -23,12 +23,12 @@
             <table class="table table-borderless">
               <thead>
                 <tr>
-                  <th scope="col">Customer ID</th>
-                  <th scope="col">First name</th>
-                  <th scope="col">Last name</th>
-                  <th scope="col">Phone</th>
-                  <th scope="col">Terms</th>
-                  <th scope="col">Picture</th>
+                  <th scope="col"><i class="bi bi-person-badge"></i> Customer ID</th>
+                  <th scope="col"><i class="bi bi-person"></i> First name</th>
+                  <th scope="col"><i class="bi bi-person"></i> Last name</th>
+                  <th scope="col"><i class="bi bi-phone"></i> Phone</th>
+                  <th scope="col"><i class="bi bi-file-earmark-text"></i> Terms</th>
+                  <th scope="col"><i class="bi bi-image"></i> Picture</th>
                 </tr>
               </thead>
               <tbody>
@@ -44,11 +44,11 @@
             </table>
             <!-- End Table with stripped rows -->
 
-            <a href="/admin/edit-witness" class="btn btn-outline-dark">
-              Edit Witness
+            <a href="/admin/edit-witness?id={{$witn.ID}}" class="btn btn-outline-dark">
+              <i class="bi bi-pencil-square"></i> Edit Witness
             </a>
-            <a href="/admin/add-item" class="btn btn-outline-dark">
-              Add Items
+            <a href="/admin/add-item?cid={{$witn.CustomerId}}" class="btn btn-outline-dark">
+              <i class="bi bi-plus-circle"></i> Add Items
             </a>
           </div>
         </div>

@@ -78,7 +78,7 @@
       <section class="section register min-vh-100 d-flex flex-column align-items-center justify-content-center py-4">
         <div class="container">
           <div class="row justify-content-center">
-            <div class="col-lg-4 col-md-6 d-flex flex-column align-items-center justify-content-center">
+            <div class="col-12 col-lg-4 col-md-6 d-flex flex-column align-items-center justify-content-center">
 
               <div class="d-flex justify-content-center py-4">
                 <a href="index.html" class="logo d-flex align-items-center w-auto">
@@ -92,8 +92,8 @@
                 <div class="card-body">
 
                   <div class="pt-4 pb-2">
-                    <h5 class="card-title text-center pb-0 fs-4">Change Password</h5>
-                    <p class="text-center small">Enter your password</p>
+                    <h5 class="card-title text-center pb-0 fs-4"><i class="bi bi-key"></i> Change Password</h5>
+                    <p class="text-center small">Enter your new password</p>
                   </div>
 
                   <form 
@@ -109,18 +109,18 @@
                         </div>
                     {{end}}
                     <div class="col-12">
-                        <label for="password" class="form-label">Password</label>
+                        <label for="password" class="form-label"><i class="bi bi-lock"></i> Password</label>
                         <input type="password" name="password" class="form-control" id="password" required>
                         <div class="invalid-feedback">Please enter your password!</div>
                     </div>
 
                     <div class="col-12">
-                      <label for="repeatPassword" class="form-label">Repeat Password</label>
+                      <label for="repeatPassword" class="form-label"><i class="bi bi-lock-fill"></i> Repeat Password</label>
                       <input type="password" name="repeatPassword" class="form-control" id="repeatPassword" required>
                       <div class="invalid-feedback">Please enter your password again!</div>
                     </div>
                     <div class="col-12">
-                      <button class="btn btn-primary w-100" type="submit">Reset</button>
+                      <button class="btn btn-primary w-100" type="submit"><i class="bi bi-arrow-repeat"></i> Reset</button>
                     </div>
                   </form>
                 </div>

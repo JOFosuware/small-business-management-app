@@ -39,38 +39,46 @@
                   {{with .Form.Errors.Get "serial"}}
                   <label class="text-danger">{{.}}</label>
                   {{end}}
-                  <input
-                    type="text"
-                    name="serial"
-                    class="form-control"
-                    placeholder="Serial"
-                    aria-label="Serial"
-                    id="serial"
-                    value=""
-                    required
-                  />
-                  <div class="invalid-feedback">Please enter customer Id!</div>
+                  <div class="input-group has-validation">
+                    <span class="input-group-text" id="inputGroupPrepend"><i class="bi bi-upc"></i></span>
+                    <input
+                      type="text"
+                      name="serial"
+                      class="form-control"
+                      placeholder="Serial"
+                      aria-label="Serial"
+                      id="serial"
+                      value=""
+                      required
+                    />
+                    <div class="invalid-feedback">Please enter product serial number!</div>
+                  </div>
                 </div>
                 <div class="col-6">
                     {{with .Form.Errors.Get "quantity"}}
                         <label class="text-danger">{{.}}</label>
                     {{end}}
-                    <input 
-                    class="form-control" 
-                    name="quantity"
-                    placeholder="Quantity"
-                    id="quantity"
-                    type="text" 
-                    value="" 
-                    aria-label="Quantity" 
-                    >
+                    <div class="input-group has-validation">
+                      <span class="input-group-text" id="inputGroupPrepend"><i class="bi bi-box"></i></span>
+                      <input 
+                      class="form-control" 
+                      name="quantity"
+                      placeholder="Quantity"
+                      id="quantity"
+                      type="number" 
+                      value="" 
+                      aria-label="Quantity" 
+                      required
+                      >
+                      <div class="invalid-feedback">Please enter quantity!</div>
+                    </div>
                   </div>
                   <small id="balErr" class="text-danger"></small>
               </div>
               
               <div class="col-7">
                 <button id="btn-Qty" class="btn btn-primary w-100" type="submit">
-                  {{$meta.Button}}
+                  <i class="bi bi-plus-circle"></i> {{$meta.Button}}
                 </button>
               </div>
             </form>

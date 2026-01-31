@@ -30,7 +30,7 @@
           </div>
         </div>
         <div class="row justify-content-center">
-          <div class="col-md-6 col-lg-4">
+          <div class="col-12 col-md-6 col-lg-4">
             <div class="login-wrap p-0">
               <h3 class="mb-4 text-center">Have an account?</h3>
               <form method="post" action="/login" class="signin-form">
@@ -39,37 +39,46 @@
                 <label class="text-danger">{{.}}</label>
                 {{end}}
                 <div class="form-group">
-                  <input
-                    type="text"
-                    class="form-control"
-                    name="username"
-                    placeholder="Username"
-                    required
-                  />
+                  <div class="input-group has-validation">
+                    <span class="input-group-text" id="inputGroupPrepend"><i class="bi bi-person"></i></span>
+                    <input
+                      type="text"
+                      class="form-control"
+                      name="username"
+                      placeholder="Username"
+                      required
+                    />
+                    <div class="invalid-feedback">Please enter your username!</div>
+                  </div>
                 </div>
                 <div class="form-group">
                   {{with .Form.Errors.Get "password"}}
                   <label class="text-danger">{{.}}</label>
                   {{end}}
-                  <input
-                    id="password-field"
-                    type="password"
-                    class="form-control"
-                    name="password"
-                    placeholder="Password"
-                    required
-                  />
-                  <span
-                    toggle="#password-field"
-                    class="fa fa-fw fa-eye field-icon toggle-password"
-                  ></span>
+                  <div class="input-group has-validation">
+                    <span class="input-group-text" id="inputGroupPrepend"><i class="bi bi-lock"></i></span>
+                    <input
+                      id="password-field"
+                      type="password"
+                      class="form-control"
+                      name="password"
+                      placeholder="Password"
+                      required
+                    />
+                    <span
+                      toggle="#password-field"
+                      class="bi bi-eye field-icon toggle-password"
+                    ></span>
+                    <div class="invalid-feedback">Please enter your password!</div>
+                  </div>
+                  <span class="text-right"><a href="/forgot-password">Forgot Password?</a></span>
                 </div>
                 <div class="form-group">
                   <button
                     type="submit"
                     class="form-control btn btn-primary submit px-3"
                   >
-                    Sign In
+                    <i class="bi bi-box-arrow-in-right"></i> Sign In
                   </button>
                 </div>
               </form>

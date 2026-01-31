@@ -22,17 +22,17 @@
             <table class="table table-borderless">
               <thead>
                 <tr>
-                  <th scope="col">Serial Number</th>
-                  <th scope="col">Product Name</th>
-                  <th scope="col">Description</th>
-                  <th scope="col">Unit Price</th>
-                  <th scope="col">Units In Stock</th>
+                  <th scope="col"><i class="bi bi-upc"></i> Serial Number</th>
+                  <th scope="col"><i class="bi bi-tag"></i> Product Name</th>
+                  <th scope="col"><i class="bi bi-file-text"></i> Description</th>
+                  <th scope="col"><i class="bi bi-currency-dollar"></i> Unit Price</th>
+                  <th scope="col"><i class="bi bi-box"></i> Units In Stock</th>
                 </tr>
               </thead>
               <tbody id="listProducts">
                 {{range $prod := index .Data "products"}}
                     <tr>
-                        <td>{{$prod.Serial}}</td>
+                        <td><a href="/admin/product-details?id={{$prod.ID}}" class="text-primary fw-bold">{{$prod.Serial}}</a></td>
                         <td>{{$prod.Name}}</td>
                         <td>{{$prod.Description}}</td>
                         <td>Gh₵{{$prod.Price}}</td>
@@ -44,10 +44,10 @@
             <nav aria-label="Page navigation example">
               <ul class="pagination justify-content-center">
                 <li id="prevGroup" class="page-item">
-                  <button id="prevPage" class="page-link" tabindex="-1" aria-disabled="true">Prev</button>
+                  <button id="prevPage" class="page-link" tabindex="-1" aria-disabled="true"><i class="bi bi-arrow-left-circle"></i> Prev</button>
                 </li>
                 <li id="nextGroup" class="page-item">
-                  <button id="nextPage" class="page-link">Next</button>
+                  <button id="nextPage" class="page-link"><i class="bi bi-arrow-right-circle"></i> Next</button>
                 </li>
               </ul>
             </nav>

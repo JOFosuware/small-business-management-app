@@ -23,16 +23,16 @@
             <table class="table table-borderless">
               <thead>
                 <tr>
-                  <th scope="col">Customer ID</th>
-                  <th scope="col">ID Type</th>
-                  <th scope="col">First name</th>
-                  <th scope="col">Last name</th>
-                  <th scope="col">House Number</th>
-                  <th scope="col">Phone</th>
-                  <th scope="col">Location</th>
-                  <th scope="col">Landmark</th>
-                  <th scope="col">Terms</th>
-                  <th scope="col">Picture</th>
+                  <th scope="col"><i class="bi bi-person-badge"></i> Customer ID</th>
+                  <th scope="col"><i class="bi bi-card-heading"></i> ID Type</th>
+                  <th scope="col"><i class="bi bi-person"></i> First name</th>
+                  <th scope="col"><i class="bi bi-person"></i> Last name</th>
+                  <th scope="col"><i class="bi bi-house"></i> House Number</th>
+                  <th scope="col"><i class="bi bi-phone"></i> Phone</th>
+                  <th scope="col"><i class="bi bi-geo-alt"></i> Location</th>
+                  <th scope="col"><i class="bi bi-map"></i> Landmark</th>
+                  <th scope="col"><i class="bi bi-file-earmark-text"></i> Terms</th>
+                  <th scope="col"><i class="bi bi-image"></i> Picture</th>
                 </tr>
               </thead>
               <tbody>
@@ -52,11 +52,11 @@
             </table>
             <!-- End Table with stripped rows -->
 
-            <a href="/admin/edit-contract" class="btn btn-outline-dark">
-              Edit Contract
+            <a href="/admin/edit-contract?id={{$cust.ID}}" class="btn btn-outline-dark">
+              <i class="bi bi-pencil-square"></i> Edit Contract
             </a>
-            <a href="/admin/add-witness" class="btn btn-outline-dark">
-              Add Witness Information
+            <a href="/admin/add-witness?cid={{$cust.ID}}" class="btn btn-outline-dark">
+              <i class="bi bi-person-plus"></i> Add Witness Information
             </a>
           </div>
         </div>

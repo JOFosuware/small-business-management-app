@@ -17,7 +17,7 @@
   >
     <div class="row justify-content-center">
       <div
-        class="col-lg-8 col-md-6 d-flex flex-column align-items-center justify-content-center"
+        class="col-xl-10 col-lg-8 col-md-10 d-flex flex-column align-items-center justify-content-center"
       >
         {{$prod := index .Data "product"}} {{$meta := index .Data "metadata"}}
         <div class="card">
@@ -33,11 +33,11 @@
             >
               <input type="hidden" name="csrf_token" value="{{.CSRFToken}}" />
               <input type="hidden" name="prod_id" value="{{$prod.ID}}" />
-              <div class="col-9">
+              <div class="col-12 col-md-9">
                 {{with .Form.Errors.Get "serial"}}
                 <label class="text-danger">{{.}}</label>
                 {{end}}
-                <label for="serial" class="form-label">Serial Number</label>
+                <label for="serial" class="form-label"><i class="bi bi-upc"></i> Serial Number</label>
                 <input
                   type="text"
                   name="serial"
@@ -51,11 +51,11 @@
                 </div>
               </div>
 
-              <div class="col-9">
+              <div class="col-12 col-md-9">
                 {{with .Form.Errors.Get "name"}}
                 <label class="text-danger">{{.}}</label>
                 {{end}}
-                <label for="name" class="form-label">Name</label>
+                <label for="name" class="form-label"><i class="bi bi-tag"></i> Name</label>
                 <input
                   type="text"
                   name="name"
@@ -67,11 +67,11 @@
                 <div class="invalid-feedback">Please enter product name!</div>
               </div>
 
-              <div class="col-9">
+              <div class="col-12 col-md-9">
                 {{with .Form.Errors.Get "description"}}
                 <label class="text-danger">{{.}}</label>
                 {{end}}
-                <label for="description" class="form-label">Description</label>
+                <label for="description" class="form-label"><i class="bi bi-file-text"></i> Description</label>
                 <textarea
                   name="description"
                   class="form-control"
@@ -86,11 +86,11 @@
                 </div>
               </div>
 
-              <div class="col-9">
+              <div class="col-12 col-md-9">
                 {{with .Form.Errors.Get "price"}}
                 <label class="text-danger">{{.}}</label>
                 {{end}}
-                <label for="price" class="form-label">Price</label>
+                <label for="price" class="form-label"><i class="bi bi-currency-dollar"></i> Price</label>
                 <input
                   type="text"
                   name="price"
@@ -102,11 +102,11 @@
                 <div class="invalid-feedback">Please enter product price!</div>
               </div>
 
-              <div class="col-9">
+              <div class="col-12 col-md-9">
                 {{with .Form.Errors.Get "stock"}}
                 <label class="text-danger">{{.}}</label>
                 {{end}}
-                <label for="stock" class="form-label">Quantity</label>
+                <label for="stock" class="form-label"><i class="bi bi-box"></i> Quantity</label>
                 <input
                   type="number"
                   name="stock"
@@ -120,9 +120,13 @@
                 </div>
               </div>
 
-              <div class="col-9">
+              <div class="col-12 col-md-9">
                 <button class="btn btn-primary w-100" type="submit">
-                  {{$meta.Button}}
+                  {{if eq $meta.Message "Add New Product"}}
+                    <i class="bi bi-plus-circle"></i> Add Product
+                  {{else}}
+                    <i class="bi bi-save"></i> Update Product
+                  {{end}}
                 </button>
               </div>
             </form>

@@ -21,20 +21,20 @@
             <table class="table table-borderless">
               <thead>
               <tr>
-                <th scope="col">Customer ID</th>
-                <th scope="col">First name</th>
-                <th scope="col">Last name</th>
-                <th scope="col">Contract Status</th>
-                <th scope="col">Customer Image</th>
-                <th scope="col">Date of Entry</th>
-                <th scope="col">Recorder <sup>user</sup></th>
+                <th scope="col"><i class="bi bi-person-badge"></i> Customer ID</th>
+                <th scope="col"><i class="bi bi-person"></i> First name</th>
+                <th scope="col"><i class="bi bi-person"></i> Last name</th>
+                <th scope="col"><i class="bi bi-file-earmark-text"></i> Contract Status</th>
+                <th scope="col"><i class="bi bi-image"></i> Customer Image</th>
+                <th scope="col"><i class="bi bi-calendar"></i> Date of Entry</th>
+                <th scope="col"><i class="bi bi-person-circle"></i> Recorder <sup>user</sup></th>
               </tr>
               </thead>
               <tbody id="listCustomers">
               {{$en := index .Data "enterer"}}
               {{range $cust := index .Data "customers"}}
               <tr>
-                <td>{{$cust.CustomerId}}</td>
+                <td><a href="/admin/customer-details?id={{$cust.ID}}" class="text-primary fw-bold">{{$cust.CustomerId}}</a></td>
                 <td>{{$cust.FirstName}}</td>
                 <td>{{$cust.LastName}}</td>
                 <td>{{$cust.Status}}</td>
@@ -48,10 +48,10 @@
             <nav aria-label="Page navigation example">
               <ul class="pagination justify-content-center">
                 <li id="prevGroup" class="page-item">
-                  <button id="prevPage" class="page-link" tabindex="-1" aria-disabled="true">Prev</button>
+                  <button id="prevPage" class="page-link" tabindex="-1" aria-disabled="true"><i class="bi bi-arrow-left-circle"></i> Prev</button>
                 </li>
                 <li id="nextGroup" class="page-item">
-                  <button id="nextPage" class="page-link">Next</button>
+                  <button id="nextPage" class="page-link"><i class="bi bi-arrow-right-circle"></i> Next</button>
                 </li>
               </ul>
             </nav>

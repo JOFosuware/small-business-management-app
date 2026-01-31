@@ -20,14 +20,14 @@
             <h5 class="card-title">Contract Completion Reciept</h5>
             <!-- Table with stripped rows -->
             <div id="sect-generate" class="row d-flex justify-content-center">
-                <small class="text-center text-info mb-3 col-12">Customer has fully satisfy the contract</small>
+                <small class="text-center text-info mb-3 col-12"><i class="bi bi-check-circle"></i> Customer has fully satisfy the contract</small>
                 <div class="col-12 d-flex justify-content-center">
                     <a href="#" id="btn-receipt" class="btn btn-primary w-25 mb-3">
-                        Generate Reciept
+                        <i class="bi bi-receipt"></i> Generate Reciept
                     </a>
                 </div>              
               <a href="/admin/pay" class="btn btn-outline-dark w-25">
-                Add Payment
+                <i class="bi bi-cash-coin"></i> Add Payment
               </a>
             </div>
 
@@ -39,7 +39,8 @@
                   novalidate
                 >
                     <div class="col-5">
-                      <div class="">
+                      <div class="input-group has-validation">
+                        <span class="input-group-text" id="inputGroupPrepend"><i class="bi bi-person-badge"></i></span>
                         {{with .Form.Errors.Get "customerId"}}
                         <label class="text-danger">{{.}}</label>
                         {{end}}
@@ -62,7 +63,7 @@
                   
                   <div class="col-5">
                     <button id="btn-generate" class="btn btn-primary " type="submit">
-                        Generate
+                        <i class="bi bi-file-earmark-text"></i> Generate
                     </button>
                   </div>
                 </form>

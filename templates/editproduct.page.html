@@ -37,22 +37,25 @@
                   {{with .Form.Errors.Get "serial"}}
                   <label class="text-danger">{{.}}</label>
                   {{end}}
-                  <input
-                    type="text"
-                    name="serial"
-                    class="form-control"
-                    placeholder="Serial"
-                    aria-label="Serial"
-                    id="serial"
-                    value=""
-                    required
-                  />
-                  <div class="invalid-feedback">Please enter serial number!</div>
+                  <div class="input-group has-validation">
+                    <span class="input-group-text" id="inputGroupPrepend"><i class="bi bi-upc"></i></span>
+                    <input
+                      type="text"
+                      name="serial"
+                      class="form-control"
+                      placeholder="Serial"
+                      aria-label="Serial"
+                      id="serial"
+                      value=""
+                      required
+                    />
+                    <div class="invalid-feedback">Please enter serial number!</div>
+                  </div>
                 </div>
               
               <div class="col">
                 <button id="btn-Serial" class="btn btn-primary w-100" type="submit">
-                  {{$meta.Button}}
+                  <i class="bi bi-search"></i> {{$meta.Button}}
                 </button>
               </div>
             </form>

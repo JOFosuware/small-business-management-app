@@ -17,7 +17,7 @@
   >
     <div class="row justify-content-center">
       <div
-        class="col-xl-8 col-lg-10 col-md-6 d-flex flex-column align-items-center justify-content-center"
+        class="col-xl-8 col-lg-10 col-md-10 d-flex flex-column align-items-center justify-content-center"
       >
         {{$meta := index .Data "metadata"}} {{$witn := index .Data "witness"}}
         <div class="card">
@@ -39,11 +39,11 @@
                 value="{{$witn.CustomerId}}"
               />
               <div class="row mt-4">
-                <div class="col">
+                <div class="col-12 col-sm-6">
                   {{with .Form.Errors.Get "firstname"}}
                   <label class="text-danger">{{.}}</label>
                   {{end}}
-                  <label for="firstname" class="mb-2">First name</label>
+                  <label for="firstname" class="mb-2"><i class="bi bi-person"></i> First name</label>
                   <input
                     type="text"
                     name="firstname"
@@ -57,11 +57,11 @@
                     Please enter customer's first name!
                   </div>
                 </div>
-                <div class="col">
+                <div class="col-12 col-sm-6">
                   {{with .Form.Errors.Get "lastname"}}
                   <label class="text-danger">{{.}}</label>
                   {{end}}
-                  <label for="lastname" class="mb-2">Last name</label>
+                  <label for="lastname" class="mb-2"><i class="bi bi-person"></i> Last name</label>
                   <input
                     type="text"
                     name="lastname"
@@ -78,11 +78,11 @@
               </div>
 
               <div class="row mt-4">
-                <div class="col-xl-6 col-lg-6">
+                <div class="col-12 col-sm-6">
                   {{with .Form.Errors.Get "phone"}}
                   <label class="text-danger">{{.}}</label>
                   {{end}}
-                  <label for="phone" class="mb-2">Phone</label>
+                  <label for="phone" class="mb-2"><i class="bi bi-phone"></i> Phone</label>
                   <input
                     type="tel"
                     name="phone"
@@ -96,15 +96,15 @@
                     Please enter customer's phone!
                   </div>
                 </div>
-                <div class="col">
-                  <label for="formFile" class="form-label">Choose Witness Photo</label>
-                  <input class="form-control" name="witnessPhoto" type="file" id="cardPhoto">
+                <div class="col-12 col-sm-6">
+                  <label for="witnessPhoto" class="form-label"><i class="bi bi-image"></i> Choose Witness Photo</label>
+                  <input class="form-control" name="witnessPhoto" type="file" id="witnessPhoto">
                   <div class="invalid-feedback">Please choose witness photo!</div>
                 </div>
               </div>
 
               <div class="row mt-4">
-                <div class="col">
+                <div class="col-12">
                   {{if $witn.Terms}}
                   <label class="text-info"
                     >Check the box if you agree to the terms</label
@@ -116,16 +116,22 @@
                       type="checkbox"
                       name="terms"
                       value="Yes, I agree to the terms"
+                      id="terms"
+                      {{if $witn.Terms}}checked{{end}}
                     />
                     <label class="form-check-label" for="terms">
-                      Do you agreement to the terms and condition?
+                      <i class="bi bi-check-square"></i> Do you agreement to the terms and condition?
                     </label>
                   </div>
                 </div>
               </div>
-              <div class="col-7">
+              <div class="col-12 col-md-7">
                 <button class="btn btn-primary w-100" type="submit">
-                  {{$meta.Button}}
+                  {{if eq $meta.Message "Add Witness"}}
+                    <i class="bi bi-person-plus"></i> Add Witness
+                  {{else}}
+                    <i class="bi bi-person-check"></i> Update Witness
+                  {{end}}
                 </button>
               </div>
             </form>

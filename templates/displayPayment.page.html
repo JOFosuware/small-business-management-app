@@ -23,9 +23,9 @@
             <table class="table table-borderless">
               <thead>
                 <tr>
-                  <th scope="col">Customer ID</th>
-                  <th scope="col">Month</th>
-                  <th scope="col">Amount</th>
+                  <th scope="col"><i class="bi bi-person-badge"></i> Customer ID</th>
+                  <th scope="col"><i class="bi bi-calendar"></i> Month</th>
+                  <th scope="col"><i class="bi bi-currency-dollar"></i> Amount</th>
                 </tr>
               </thead>
               <tbody>
@@ -38,8 +38,8 @@
             </table>
             <!-- End Table with stripped rows -->
 
-            <a href="/admin/pay" class="btn btn-outline-dark">
-              Add Payment
+            <a href="/admin/pay?cid={{$p.CustomerId}}" class="btn btn-outline-dark">
+              <i class="bi bi-plus-circle"></i> Add Payment
             </a>
           </div>
         </div>

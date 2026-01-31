@@ -23,13 +23,13 @@
             <table class="table table-borderless">
               <thead>
                 <tr>
-                  <th scope="col">Customer ID</th>
-                  <th scope="col">Item Serial No.</th>
-                  <th scope="col">Price</th>
-                  <th scope="col">Quantity</th>
-                  <th scope="col">Total Amount</th>
-                  <th scope="col">Amount Deposited</th>
-                  <th scope="col">Amount Remaining</th>
+                  <th scope="col"><i class="bi bi-person-badge"></i> Customer ID</th>
+                  <th scope="col"><i class="bi bi-tag"></i> Item Serial No.</th>
+                  <th scope="col"><i class="bi bi-currency-dollar"></i> Price</th>
+                  <th scope="col"><i class="bi bi-box"></i> Quantity</th>
+                  <th scope="col"><i class="bi bi-cash-stack"></i> Total Amount</th>
+                  <th scope="col"><i class="bi bi-wallet"></i> Amount Deposited</th>
+                  <th scope="col"><i class="bi bi-cash-coin"></i> Amount Remaining</th>
                 </tr>
               </thead>
               <tbody>
@@ -46,14 +46,14 @@
             </table>
             <!-- End Table with stripped rows -->
 
-            <a href="/admin/add-item" class="btn btn-outline-dark">
-              Add Item
+            <a href="/admin/add-item?cid={{$itm.CustomerId}}" class="btn btn-outline-dark">
+              <i class="bi bi-plus-circle"></i> Add Item
             </a>
-            <a href="/admin/edit-item" class="btn btn-outline-dark">
-              Edit Item
+            <a href="/admin/edit-item?id={{$itm.ID}}" class="btn btn-outline-dark">
+              <i class="bi bi-pencil-square"></i> Edit Item
             </a>
             <a href="/admin/add-contract" class="btn btn-outline-dark">
-              Add Contract
+              <i class="bi bi-person-plus"></i> Add Contract
             </a>
           </div>
         </div>

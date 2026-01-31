@@ -22,11 +22,11 @@
             <table class="table table-borderless">
               <thead>
                 <tr>
-                  <th scope="col">First name</th>
-                  <th scope="col">Last name</th>
-                  <th scope="col">Username</th>
-                  <th scope="col">Status</th>
-                  <th scope="col">Date Created</th>
+                  <th scope="col"><i class="bi bi-person"></i> First name</th>
+                  <th scope="col"><i class="bi bi-person"></i> Last name</th>
+                  <th scope="col"><i class="bi bi-person-circle"></i> Username</th>
+                  <th scope="col"><i class="bi bi-bar-chart-steps"></i> Status</th>
+                  <th scope="col"><i class="bi bi-calendar"></i> Date Created</th>
                 </tr>
               </thead>
               <tbody>
@@ -34,7 +34,7 @@
                     <tr>
                         <td>{{$urs.FirstName}}</td>
                         <td>{{$urs.LastName}}</td>
-                        <td>{{$urs.Username}}</td>
+                        <td><a href="/admin/edit-user?id={{$urs.ID}}" class="text-primary fw-bold">{{$urs.Username}}</a></td>
                         <td>{{$urs.AccessLevel}}</td>
                         <td>{{humanDate $urs.CreatedAt}}</td>
                     </tr>

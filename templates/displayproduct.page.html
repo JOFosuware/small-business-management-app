@@ -23,11 +23,11 @@
             <table class="table table-borderless">
               <thead>
                 <tr>
-                  <th scope="col">Serial Number</th>
-                  <th scope="col">Product Name</th>
-                  <th scope="col">Description</th>
-                  <th scope="col">Unit Price</th>
-                  <th scope="col">Units In Stock</th>
+                  <th scope="col"><i class="bi bi-upc"></i> Serial Number</th>
+                  <th scope="col"><i class="bi bi-tag"></i> Product Name</th>
+                  <th scope="col"><i class="bi bi-file-text"></i> Description</th>
+                  <th scope="col"><i class="bi bi-currency-dollar"></i> Unit Price</th>
+                  <th scope="col"><i class="bi bi-box"></i> Units In Stock</th>
                 </tr>
               </thead>
               <tbody>
@@ -42,11 +42,11 @@
             </table>
             <!-- End Table with stripped rows -->
 
-            <a href="/admin/edit-product" class="btn btn-outline-dark">
-              Edit Product
+            <a href="/admin/edit-form?id={{$prod.ID}}" class="btn btn-outline-dark">
+              <i class="bi bi-pencil-square"></i> Edit Product
             </a>
             <a href="/admin/add-product" class="btn btn-outline-dark">
-              Add Product
+              <i class="bi bi-plus-circle"></i> Add Product
             </a>
           </div>
         </div>
