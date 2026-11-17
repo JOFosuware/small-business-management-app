@@ -64,6 +64,7 @@ This is a web-based application designed to help small businesses manage their i
 ### Prerequisites
 
 *   Go (version 1.20 or higher)
+*   GNU Make
 *   PostgreSQL
 
 ### Installation
@@ -79,8 +80,8 @@ This is a web-based application designed to help small businesses manage their i
     *   Configure your database connection in the `database.yml` file for development and production environments.
     *   Apply the database migrations located in the `/migrations` directory to set up the required tables.
 
-3.  **Build and run the application:**
-    *   The `Makefile` contains commands to build and run the application.
+3.  **Build and run the application (Windows or Linux):**
+    *   The `Makefile` contains commands to build and run the application. On Windows, install GNU Make and use PowerShell; builds produce `.exe` files.
     *   Use `make build_back` to build the backend API.
     *   Use `make build_front` to build the frontend web server.
     *   Use `make start` to start both the backend and frontend servers.
