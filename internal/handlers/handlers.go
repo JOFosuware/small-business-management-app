@@ -32,6 +32,33 @@ type Repository struct {
 	DB  repository.DatabaseRepo
 }
 
+const maxMultipartRequestSize = 10 << 20
+
+func (m *Repository) parseMultipartForm(w http.ResponseWriter, r *http.Request, redirectPath string) bool {
+	r.Body = http.MaxBytesReader(w, r.Body, maxMultipartRequestSize)
+	if err := r.ParseMultipartForm(1 << 20); err != nil {
+		m.cleanupMultipartForm(r)
+		var maxBytesErr *http.MaxBytesError
+		if errors.As(err, &maxBytesErr) {
+			http.Error(w, "upload exceeds the 10 MiB request limit", http.StatusRequestEntityTooLarge)
+			return false
+		}
+		m.App.Session.Put(r.Context(), "error", "Could not process uploaded form")
+		m.App.ErrorLog.Println("multipart form parse error:", err)
+		http.Redirect(w, r, redirectPath, http.StatusSeeOther)
+		return false
+	}
+	return true
+}
+
+func (m *Repository) cleanupMultipartForm(r *http.Request) {
+	if r.MultipartForm != nil {
+		if err := r.MultipartForm.RemoveAll(); err != nil {
+			m.App.ErrorLog.Println("multipart temporary file cleanup failed:", err)
+		}
+	}
+}
+
 // NewRepo creates a new repository
 func NewRepo(a *config.AppConfig, db *driver.DB) *Repository {
 	return &Repository{
@@ -145,13 +172,10 @@ func (m *Repository) UserForm(w http.ResponseWriter, r *http.Request) {
 
 // PostUser ceates user
 func (m *Repository) PostUser(w http.ResponseWriter, r *http.Request) {
-	err := r.ParseMultipartForm(10 << 20)
-	if err != nil {
-		m.App.Session.Put(r.Context(), "error", "Can't processing form!")
-		http.Redirect(w, r, "/admin/signup", http.StatusSeeOther)
-		m.App.ErrorLog.Println("Form Parse error", err)
+	if !m.parseMultipartForm(w, r, "/admin/signup") {
 		return
 	}
+	defer m.cleanupMultipartForm(r)
 
 	firstName := r.Form.Get("firstname")
 	lastName := r.Form.Get("lastname")
@@ -317,11 +341,6 @@ func (m *Repository) PostDeveloper(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "setup is not authorized", http.StatusForbidden)
 		return
 	}
-	if m.DB.AllUsers() {
-		http.Error(w, "initial setup has already been completed", http.StatusForbidden)
-		return
-	}
-
 	err := r.ParseForm()
 	if err != nil {
 		m.App.Session.Put(r.Context(), "error", "Can't processing form!")
@@ -360,23 +379,14 @@ func (m *Repository) PostDeveloper(w http.ResponseWriter, r *http.Request) {
 		UpdatedAt:   time.Now(),
 	}
 
-	u, err := m.DB.FetchUser(username)
-
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		http.Error(w, "could not check initial user state", http.StatusInternalServerError)
-		m.App.ErrorLog.Println(err)
-		return
-	}
-
-	if err == nil && u.Username == username {
-		http.Error(w, "username already exists", http.StatusConflict)
-		return
-	}
-
-	_, err = m.DB.InsertUser(user)
+	created, err := m.DB.CreateInitialSuperuser(user)
 	if err != nil {
 		http.Error(w, "initial user could not be created", http.StatusInternalServerError)
 		m.App.ErrorLog.Println(err)
+		return
+	}
+	if !created {
+		http.Error(w, "initial setup has already been completed", http.StatusForbidden)
 		return
 	}
 
@@ -875,13 +885,10 @@ func (m *Repository) PostCustomer(w http.ResponseWriter, r *http.Request) {
 		m.App.ErrorLog.Println("Failed to get user ID")
 		return
 	}
-	err := r.ParseMultipartForm(10 << 20)
-	if err != nil {
-		m.App.Session.Put(r.Context(), "error", "can't process form")
-		http.Redirect(w, r, "/admin/add-contract", http.StatusSeeOther)
-		log.Println(err)
+	if !m.parseMultipartForm(w, r, "/admin/add-contract") {
 		return
 	}
+	defer m.cleanupMultipartForm(r)
 
 	customerId := r.Form.Get("customerId")
 	idType := r.Form.Get("idtype")
@@ -1006,13 +1013,10 @@ func (m *Repository) PostCustomer(w http.ResponseWriter, r *http.Request) {
 
 // UpdateCustomer update customer information with changes by ID
 func (m *Repository) UpdateCustomer(w http.ResponseWriter, r *http.Request) {
-	err := r.ParseMultipartForm(10 << 20)
-	if err != nil {
-		m.App.Session.Put(r.Context(), "error", "Can't processing form!")
-		http.Redirect(w, r, "/admin/add-contract", http.StatusSeeOther)
-		m.App.ErrorLog.Println("Error parsing form")
+	if !m.parseMultipartForm(w, r, "/admin/add-contract") {
 		return
 	}
+	defer m.cleanupMultipartForm(r)
 
 	userId, ok := m.App.Session.Get(r.Context(), "user_id").(int)
 	if !ok {
@@ -1197,13 +1201,10 @@ func (m *Repository) PostWitness(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	err := r.ParseMultipartForm(10 << 20)
-	if err != nil {
-		m.App.Session.Put(r.Context(), "error", "can't process form")
-		http.Redirect(w, r, "/admin/add-witness", http.StatusSeeOther)
-		m.App.ErrorLog.Println(err)
+	if !m.parseMultipartForm(w, r, "/admin/add-witness") {
 		return
 	}
+	defer m.cleanupMultipartForm(r)
 
 	p, err := strconv.Atoi(r.Form.Get("phone"))
 	if err != nil || p <= 0 {
@@ -1284,13 +1285,10 @@ func (m *Repository) PostWitness(w http.ResponseWriter, r *http.Request) {
 
 // UpdateWitness update witness information with changes by ID
 func (m *Repository) UpdateWitness(w http.ResponseWriter, r *http.Request) {
-	err := r.ParseMultipartForm(10 << 20)
-	if err != nil {
-		m.App.Session.Put(r.Context(), "error", "Can't processing form!")
-		http.Redirect(w, r, "/admin/add-witness", http.StatusSeeOther)
-		m.App.ErrorLog.Println(err)
+	if !m.parseMultipartForm(w, r, "/admin/add-witness") {
 		return
 	}
+	defer m.cleanupMultipartForm(r)
 
 	userId, ok := m.App.Session.Get(r.Context(), "user_id").(int)
 	if !ok {

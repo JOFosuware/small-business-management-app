@@ -11,12 +11,39 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
-func (m *postgresDBRepo) AllUsers() bool {
-	var exists bool
-	if err := m.DB.QueryRow(`select exists(select 1 from users)`).Scan(&exists); err != nil {
-		return true
+func (m *postgresDBRepo) CreateInitialSuperuser(u models.User) (bool, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	tx, err := m.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return false, err
 	}
-	return exists
+	defer tx.Rollback()
+
+	if _, err := tx.ExecContext(ctx, `select pg_advisory_xact_lock(805306368, 1)`); err != nil {
+		return false, err
+	}
+	var exists bool
+	if err := tx.QueryRowContext(ctx, `select exists(select 1 from users)`).Scan(&exists); err != nil {
+		return false, err
+	}
+	if exists {
+		return false, nil
+	}
+
+	_, err = tx.ExecContext(ctx,
+		`insert into users (first_name, last_name, user_name, password, user_image, access_level, created_at, updated_at)
+		 values ($1, $2, $3, $4, $5, $6, $7, $8)`,
+		u.FirstName, u.LastName, u.Username, u.Password, u.Image, u.AccessLevel, u.CreatedAt, u.UpdatedAt,
+	)
+	if err != nil {
+		return false, err
+	}
+	if err := tx.Commit(); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 // Authenticate authenticates a user

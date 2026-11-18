@@ -6,6 +6,7 @@ import (
 	"image"
 	_ "image/jpeg"
 	"image/png"
+	"io"
 	"math"
 	"mime/multipart"
 	"net/http"
@@ -39,13 +40,23 @@ func IsAuthenticated(r *http.Request) bool {
 }
 
 func ProcessImage(file multipart.File) ([]byte, error) {
-	//Decode the file into an image.Image type
+	const maxImagePixels = 20_000_000
+	config, _, err := image.DecodeConfig(file)
+	if err != nil {
+		return nil, err
+	}
+	if config.Width <= 0 || config.Height <= 0 || config.Width > maxImagePixels/config.Height {
+		return nil, fmt.Errorf("image dimensions exceed the supported limit")
+	}
+	if _, err := file.Seek(0, io.SeekStart); err != nil {
+		return nil, err
+	}
+
 	img, _, err := image.Decode(file)
 	if err != nil {
 		return nil, err
 	}
 
-	//Resize image
 	resizedImg := resize.Resize(100, 100, img, resize.Lanczos3)
 
 	buf := new(bytes.Buffer)

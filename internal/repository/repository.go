@@ -3,8 +3,7 @@ package repository
 import "github.com/jofosuware/small-business-management-app/internal/models"
 
 type DatabaseRepo interface {
-	AllUsers() bool
-
+	CreateInitialSuperuser(u models.User) (bool, error)
 	InsertUser(u models.User) (int, error)
 	Authenticate(username, password string) (models.User, error)
 	FetchUser(username string) (models.User, error)
