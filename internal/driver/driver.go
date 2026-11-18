@@ -2,6 +2,7 @@ package driver
 
 import (
 	"database/sql"
+	"errors"
 	"time"
 
 	_ "github.com/jackc/pgconn"
@@ -57,6 +58,9 @@ func NewDatabase(dsn string) (*sql.DB, error) {
 	}
 
 	if err = db.Ping(); err != nil {
+		if closeErr := db.Close(); closeErr != nil {
+			return nil, errors.Join(err, closeErr)
+		}
 		return nil, err
 	}
 	return db, nil
