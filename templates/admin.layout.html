@@ -317,34 +317,6 @@
           </li>
           <!-- End User Nav -->
         {{end}}
-        <li class="nav-item d-none">
-          <a
-            class="nav-link {{if ne $meta.Section "Backup"}} collapsed {{end}}" 
-            data-bs-target="#backup-nav"
-            data-bs-toggle="collapse"
-            href="#"
-          >
-            <i class="bi bi-database"></i><span>Backup</span
-            ><i class="bi bi-chevron-down ms-auto"></i>
-          </a>
-          <ul
-            id="backup-nav"
-            class="nav-content collapse {{if eq $meta.Section "Backup"}} show {{end}}"
-            data-bs-parent="#sidebar-nav"
-          >
-            <li>
-              <a href="/admin/backup" class="{{if eq $meta.Url "/admin/backup"}} active {{end}}">
-                <i class="bi bi-database-down"></i><span>Backup Database</span>
-              </a>
-            </li>
-            <li>
-              <a href="/admin/restore" class="{{if eq $meta.Url "/admin/restore"}} active {{end}}">
-                <i class="bi bi-database-up"></i><span>Restore Backup</span>
-              </a>
-            </li>
-          </ul>
-        </li>
-        <!-- End Backup and Recovery Nav -->
       </ul>
     </aside>
     <!-- End Sidebar-->

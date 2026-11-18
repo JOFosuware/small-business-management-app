@@ -83,11 +83,6 @@ func Routes(app *config.AppConfig) http.Handler {
 		mux.With(middleware.Superuser).Get("/list-users", handlers.Repo.ListUsers)
 		mux.Post("/resetPassword", handlers.Repo.PostReset)
 
-		//Backup and Recovery Route
-		mux.With(middleware.Superuser).Get("/backup", handlers.Repo.BackupAndRecovery)
-		mux.With(middleware.Superuser).Get("/restore", handlers.Repo.BackupAndRecovery)
-		mux.With(middleware.Superuser).Post("/backup", handlers.Repo.BackupAndRecovery)
-		mux.With(middleware.Superuser).Post("/restore", handlers.Repo.BackupAndRecovery)
 	})
 
 	mux.Route("/api", func(mux chi.Router) {

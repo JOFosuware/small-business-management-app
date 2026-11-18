@@ -27,7 +27,6 @@ This is a web-based application designed to help small businesses manage their i
     *   Handle payments for items bought on credit.
     *   Generate receipts for transactions.
 *   **API:** A RESTful API to manage and retrieve data for customers, products, and payments.
-*   **Backup & Recovery:** Functionality to backup and restore application data.
 
 ## Technologies Used
 
@@ -93,9 +92,6 @@ This is a web-based application designed to help small businesses manage their i
         External clients must send an `Authorization` header with the Bearer scheme and configured
         token value. Do not expose this token in browser JavaScript; the web interface uses its
         authenticated session for same-origin `/api` requests.
-    *   Database backup and restore use `DATABASE_URL` plus `pg_dump`/`pg_restore`. Set `BACKUP_FILE`
-        to override the default `backups/sbma.dump` location. Restore is available only as an
-        authenticated superuser POST and runs transactionally.
     *   Rotate any database or other operational credentials that were ever committed to Git history.
         Revoke the old credentials at their provider, issue replacements, update deployment secrets
         such as `DATABASE_URL`/`DB_PASSWORD`, and redeploy. Removing a secret from the current source

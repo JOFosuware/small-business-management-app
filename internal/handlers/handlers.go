@@ -9,8 +9,6 @@ import (
 	"math"
 	"net/http"
 	"os"
-	"os/exec"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -2134,79 +2132,4 @@ func (m *Repository) ListUsers(w http.ResponseWriter, r *http.Request) {
 	render.Template(w, r, "displayusers.page.html", &models.TemplateData{
 		Data: data,
 	})
-}
-
-// Backup and recovery
-// BackupAndRecovery handles request for backing up and recovery from the database
-func (m *Repository) BackupAndRecovery(w http.ResponseWriter, r *http.Request) {
-	data := make(map[string]interface{})
-	metaData := models.FormMetaData{
-		Section: "Backup",
-		Message: "Database Backup and Restore",
-	}
-	data["metadata"] = metaData
-	data["message"] = "Backups are stored in the configured backup file. Restoring replaces the current database contents."
-
-	if r.Method == http.MethodGet {
-		render.Template(w, r, "seedingform.page.html", &models.TemplateData{Data: data, Form: forms.New(nil)})
-		return
-	}
-	if r.Method != http.MethodPost {
-		w.Header().Set("Allow", "GET, POST")
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
-
-	backupPath := os.Getenv("BACKUP_FILE")
-	if backupPath == "" {
-		backupPath = filepath.Join("backups", "sbma.dump")
-	}
-	backupPath, err := filepath.Abs(backupPath)
-	if err != nil {
-		http.Error(w, "invalid backup file path", http.StatusInternalServerError)
-		return
-	}
-	commandEnv, databaseName, err := config.PostgresCLIEnv()
-	if err != nil {
-		m.App.ErrorLog.Println(err)
-		http.Error(w, "database connection settings are not configured", http.StatusInternalServerError)
-		return
-	}
-
-	var cmd *exec.Cmd
-	switch r.URL.Path {
-	case "/admin/backup":
-		if err = os.MkdirAll(filepath.Dir(backupPath), 0700); err != nil {
-			m.App.ErrorLog.Println(err)
-			http.Error(w, "could not prepare backup location", http.StatusInternalServerError)
-			return
-		}
-		cmd = exec.Command("pg_dump", "-Fc", "-f", backupPath)
-	case "/admin/restore":
-		if r.FormValue("confirm") != "restore" {
-			http.Error(w, "explicit restore confirmation is required", http.StatusBadRequest)
-			return
-		}
-		if _, err = os.Stat(backupPath); err != nil {
-			m.App.ErrorLog.Println(err)
-			http.Error(w, "backup file could not be found", http.StatusNotFound)
-			return
-		}
-		cmd = exec.Command("pg_restore", "--dbname", databaseName, "--clean", "--if-exists",
-			"--single-transaction", "--no-owner", "--no-privileges", backupPath)
-	default:
-		http.NotFound(w, r)
-		return
-	}
-
-	cmd.Env = commandEnv
-	output, err := cmd.CombinedOutput()
-	if err != nil {
-		m.App.ErrorLog.Printf("database %s failed: %v: %s", filepath.Base(r.URL.Path), err, output)
-		http.Error(w, "database operation failed; check the server logs", http.StatusInternalServerError)
-		return
-	}
-	m.App.InfoLog.Printf("database %s completed: %s", filepath.Base(r.URL.Path), output)
-	data["message"] = "Database operation completed successfully."
-	render.Template(w, r, "seedingform.page.html", &models.TemplateData{Data: data, Form: forms.New(nil)})
 }
