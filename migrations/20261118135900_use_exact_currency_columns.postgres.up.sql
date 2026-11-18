@@ -1,0 +1,13 @@
+ALTER TABLE products
+    ALTER COLUMN price TYPE NUMERIC(12, 2) USING price::NUMERIC(12, 2);
+
+ALTER TABLE purchased_oncredit
+    ALTER COLUMN price TYPE NUMERIC(12, 2) USING price::NUMERIC(12, 2),
+    ALTER COLUMN deposit TYPE NUMERIC(12, 2) USING deposit::NUMERIC(12, 2),
+    ALTER COLUMN balance TYPE NUMERIC(12, 2) USING balance::NUMERIC(12, 2);
+
+ALTER TABLE payments
+    ALTER COLUMN amount TYPE NUMERIC(12, 2) USING amount::NUMERIC(12, 2);
+
+ALTER TABLE purchases
+    ALTER COLUMN amount TYPE NUMERIC(12, 2) USING amount::NUMERIC(12, 2);

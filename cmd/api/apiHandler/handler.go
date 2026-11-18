@@ -5,9 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"math"
 	"net/http"
 	"strconv"
-	"time"
 
 	"github.com/go-chi/chi"
 	"github.com/jofosuware/small-business-management-app/internal/helpers"
@@ -117,7 +117,10 @@ func (c *Repository) CalcCustomerDebt(customerId string) (float64, error) {
 	}
 
 	balance -= amount
-	return balance, nil
+	if balance < 0 {
+		balance = 0
+	}
+	return math.Round(balance*100) / 100, nil
 }
 
 // CustomerOwingToday handles the request for the customers owing at the present day
@@ -130,35 +133,35 @@ func (c *Repository) CustomerOwingToday(w http.ResponseWriter, r *http.Request) 
 		Customer models.Customer `json:"customer,omitempty"`
 	}
 
-	var pload []payload
-	custs, err := c.DB.FetchAllCustomers()
+	pload := make([]payload, 0)
+	custs, err := c.DB.CustomersOwingToday()
 	if err != nil {
-		payload := payload{
-			Err:     true,
-			Message: fmt.Sprintf("%s", err),
-		}
-
-		jsonData, _ := json.Marshal(payload)
-		w.Header().Set("Content-Type", "application/json")
-		w.Write(jsonData)
+		c.ErrorLog.Println(err)
+		http.Error(w, `{"error":true,"message":"could not retrieve due customers"}`, http.StatusInternalServerError)
 		return
 	}
 
 	for _, v := range custs {
-		presentDay := time.Now().Day()
-		pastDay := v.CreatedAt.Day()
-
-		if presentDay == pastDay && v.Status == "on_contract" {
-			balance, _ := c.CalcCustomerDebt(v.CustomerId)
-
-			pload = append(pload, payload{
-				Err:      false,
-				Message:  "",
-				Debt:     helpers.ToDecimalPlace(balance, 2),
-				Payment:  helpers.ToDecimalPlace((balance / float64(v.Months)), 2),
-				Customer: v,
-			})
+		balance, err := c.CalcCustomerDebt(v.CustomerId)
+		if err != nil {
+			c.ErrorLog.Println(err)
+			http.Error(w, `{"error":true,"message":"could not calculate customer balance"}`, http.StatusInternalServerError)
+			return
 		}
+		if balance <= 0 {
+			continue
+		}
+		payment := 0.0
+		if v.Months > 0 {
+			payment = balance / float64(v.Months)
+		}
+		pload = append(pload, payload{
+			Err:      false,
+			Message:  "",
+			Debt:     helpers.ToDecimalPlace(balance, 2),
+			Payment:  helpers.ToDecimalPlace(payment, 2),
+			Customer: v,
+		})
 	}
 
 	jsonData, _ := json.Marshal(pload)

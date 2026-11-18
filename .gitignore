@@ -1,5 +1,6 @@
 /tmp
 /dist
+/backups/
 .air.toml
 postsqlinstall.sh
 oseeea

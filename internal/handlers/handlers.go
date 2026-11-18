@@ -1,12 +1,16 @@
 package handlers
 
 import (
+	"crypto/subtle"
+	"database/sql"
 	"errors"
 	"fmt"
 	"log"
+	"math"
 	"net/http"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -95,7 +99,7 @@ func (m *Repository) PostLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if password == "SbmaPassword" {
+	if user.PasswordResetRequired {
 		m.App.Session.Put(r.Context(), "user", user)
 		render.Template(w, r, "reset.page.html", &models.TemplateData{})
 		m.App.Session.Put(r.Context(), "user_id", user.ID)
@@ -154,9 +158,23 @@ func (m *Repository) PostUser(w http.ResponseWriter, r *http.Request) {
 	firstName := r.Form.Get("firstname")
 	lastName := r.Form.Get("lastname")
 	username := r.Form.Get("username")
-	userImage, _, _ := r.FormFile("userPhoto")
-	defer userImage.Close()
-	password := "SbmaPassword"
+	password := r.Form.Get("password")
+	repeatPassword := r.Form.Get("repeatPassword")
+	form := forms.New(r.PostForm)
+	form.Required("firstname", "lastname", "username", "accesslevel", "password", "repeatPassword")
+	form.MinLength("password", 12)
+	if password != repeatPassword {
+		form.Errors.Add("repeatPassword", "Passwords do not match")
+	}
+	if accessLevel := r.Form.Get("accesslevel"); accessLevel != "user" && accessLevel != "superuser" {
+		form.Errors.Add("accesslevel", "Select a valid access level")
+	}
+	if !form.Valid() {
+		m.App.Session.Put(r.Context(), "error", "Please check the user details and password")
+		http.Redirect(w, r, "/admin/signup", http.StatusSeeOther)
+		return
+	}
+
 	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
 	if err != nil {
 		m.App.Session.Put(r.Context(), "error", "Couldn't process password! try again")
@@ -165,11 +183,21 @@ func (m *Repository) PostUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	usrImage, err := helpers.ProcessImage(userImage)
-	if err != nil {
-		m.App.Session.Put(r.Context(), "error", "Can't process custumer photo")
+	var usrImage []byte
+	userImage, _, imageErr := r.FormFile("userPhoto")
+	if imageErr == nil {
+		defer userImage.Close()
+		usrImage, err = helpers.ProcessImage(userImage)
+		if err != nil {
+			m.App.Session.Put(r.Context(), "error", "Can't process user photo")
+			http.Redirect(w, r, "/admin/signup", http.StatusSeeOther)
+			m.App.ErrorLog.Println(err)
+			return
+		}
+	} else if !errors.Is(imageErr, http.ErrMissingFile) {
+		m.App.Session.Put(r.Context(), "error", "Can't read user photo")
 		http.Redirect(w, r, "/admin/signup", http.StatusSeeOther)
-		m.App.ErrorLog.Println(err)
+		m.App.ErrorLog.Println(imageErr)
 		return
 	}
 
@@ -184,26 +212,16 @@ func (m *Repository) PostUser(w http.ResponseWriter, r *http.Request) {
 		UpdatedAt:   time.Now(),
 	}
 
-	form := forms.New(r.PostForm)
-	form.Required("firstname", "lastname", "username")
-
-	if !form.Valid() {
-		m.App.Session.Put(r.Context(), "error", "All fields need to be filled!")
-		http.Redirect(w, r, "/admin/signup", http.StatusSeeOther)
-		m.App.ErrorLog.Println("empty form field", err)
-		return
-	}
-
 	u, err := m.DB.FetchUser(username)
 
-	if err != nil && err.Error() != "sql: no rows in result set" {
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		m.App.Session.Put(r.Context(), "error", "Internal server error! try again")
 		http.Redirect(w, r, "/admin/signup", http.StatusSeeOther)
 		m.App.ErrorLog.Println(err)
 		return
 	}
 
-	if u.Username == username {
+	if err == nil && u.Username == username {
 		m.App.Session.Put(r.Context(), "error", "Username already exist!, choose another one")
 		http.Redirect(w, r, "/admin/signup", http.StatusSeeOther)
 		return
@@ -217,7 +235,7 @@ func (m *Repository) PostUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	m.App.Session.Put(r.Context(), "flash", fmt.Sprintf("User %s created!", u.Username))
+	m.App.Session.Put(r.Context(), "flash", fmt.Sprintf("User %s created!", user.Username))
 	http.Redirect(w, r, "/admin/signup", http.StatusSeeOther)
 }
 
@@ -247,14 +265,19 @@ func (m *Repository) PostReset(w http.ResponseWriter, r *http.Request) {
 
 	pwd := r.Form.Get("password")
 	rPwd := r.Form.Get("repeatPassword")
+	form := forms.New(r.PostForm)
+	form.Required("password", "repeatPassword")
+	form.MinLength("password", 12)
 
 	if pwd != rPwd {
-		data["error"] = "Passwords do not match, try again!"
+		form.Errors.Add("repeatPassword", "Passwords do not match")
+	}
+	if !form.Valid() {
+		data["error"] = "Please enter matching passwords with at least 12 characters"
 		render.Template(w, r, "reset.page.html", &models.TemplateData{
+			Form: form,
 			Data: data,
 		})
-		//m.App.Session.Put(r.Context(), "error", "passwords do not match, try again!")
-		m.App.ErrorLog.Println("Password mismatch")
 		return
 	}
 
@@ -273,18 +296,6 @@ func (m *Repository) PostReset(w http.ResponseWriter, r *http.Request) {
 		Password: string(hashedPassword),
 	}
 
-	form := forms.New(r.PostForm)
-	form.Required("password", "repeatPassword")
-
-	if !form.Valid() {
-		m.App.Session.Put(r.Context(), "error", "All fields need to be filled!")
-		render.Template(w, r, "reset.page.html", &models.TemplateData{
-			Data: data,
-		})
-		m.App.ErrorLog.Println("empty form field")
-		return
-	}
-
 	err = m.DB.ResetUser(usr)
 	if err != nil {
 		m.App.Session.Put(r.Context(), "error", "Password reset unsuccessful, try again!")
@@ -301,6 +312,18 @@ func (m *Repository) PostReset(w http.ResponseWriter, r *http.Request) {
 
 // PostDeveloper ceates one superuser for the developer
 func (m *Repository) PostDeveloper(w http.ResponseWriter, r *http.Request) {
+	setupToken := os.Getenv("SETUP_TOKEN")
+	providedToken := r.Header.Get("X-Setup-Token")
+	if len(setupToken) < 32 || len(setupToken) != len(providedToken) ||
+		subtle.ConstantTimeCompare([]byte(setupToken), []byte(providedToken)) != 1 {
+		http.Error(w, "setup is not authorized", http.StatusForbidden)
+		return
+	}
+	if m.DB.AllUsers() {
+		http.Error(w, "initial setup has already been completed", http.StatusForbidden)
+		return
+	}
+
 	err := r.ParseForm()
 	if err != nil {
 		m.App.Session.Put(r.Context(), "error", "Can't processing form!")
@@ -313,6 +336,14 @@ func (m *Repository) PostDeveloper(w http.ResponseWriter, r *http.Request) {
 	lastName := r.Form.Get("lastname")
 	username := r.Form.Get("username")
 	password := r.Form.Get("password")
+	form := forms.New(r.PostForm)
+	form.Required("firstname", "lastname", "username", "password")
+	form.MinLength("password", 12)
+	if !form.Valid() {
+		http.Error(w, "valid signup details and a 12-character password are required", http.StatusBadRequest)
+		return
+	}
+
 	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
 	if err != nil {
 		m.App.Session.Put(r.Context(), "error", "Couldn't process password! try again")
@@ -326,46 +357,33 @@ func (m *Repository) PostDeveloper(w http.ResponseWriter, r *http.Request) {
 		LastName:    lastName,
 		Username:    username,
 		Password:    string(hashedPassword),
-		AccessLevel: r.Form.Get("accesslevel"),
+		AccessLevel: "superuser",
 		CreatedAt:   time.Now(),
 		UpdatedAt:   time.Now(),
 	}
 
-	form := forms.New(r.PostForm)
-	form.Required("firstname", "lastname", "username", "password")
-
-	if !form.Valid() {
-		m.App.Session.Put(r.Context(), "error", "All fields need to be filled!")
-		http.Redirect(w, r, "/signup", http.StatusSeeOther)
-		m.App.ErrorLog.Println("empty form field", err)
-		return
-	}
-
 	u, err := m.DB.FetchUser(username)
 
-	if err != nil && err.Error() != "sql: no rows in result set" {
-		m.App.Session.Put(r.Context(), "error", "Internal server error! try again")
-		http.Redirect(w, r, "/signup", http.StatusSeeOther)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		http.Error(w, "could not check initial user state", http.StatusInternalServerError)
 		m.App.ErrorLog.Println(err)
 		return
 	}
 
-	if u.Username == username {
-		m.App.Session.Put(r.Context(), "error", "Username already exist!, choose another one")
-		http.Redirect(w, r, "/signup", http.StatusSeeOther)
+	if err == nil && u.Username == username {
+		http.Error(w, "username already exists", http.StatusConflict)
 		return
 	}
 
 	_, err = m.DB.InsertUser(user)
 	if err != nil {
-		m.App.Session.Put(r.Context(), "error", "User couldn't be saved! try again")
-		http.Redirect(w, r, "/signup", http.StatusSeeOther)
+		http.Error(w, "initial user could not be created", http.StatusInternalServerError)
 		m.App.ErrorLog.Println(err)
 		return
 	}
 
-	m.App.Session.Put(r.Context(), "flash", fmt.Sprintf("User %s created!", u.Username))
-	http.Redirect(w, r, "/signup", http.StatusSeeOther)
+	w.WriteHeader(http.StatusCreated)
+	_, _ = fmt.Fprintf(w, "Initial superuser %s created", user.Username)
 }
 
 // Logout logs a user out
@@ -429,7 +447,7 @@ func (m *Repository) AddProduct(w http.ResponseWriter, r *http.Request) {
 	}
 
 	price, err := strconv.ParseFloat(r.Form.Get("price"), 64)
-	if err != nil {
+	if err != nil || price < 0 || math.IsNaN(price) || math.IsInf(price, 0) {
 		m.App.Session.Put(r.Context(), "error", "invalid data!")
 		http.Redirect(w, r, "/admin/add-product", http.StatusSeeOther)
 		m.App.ErrorLog.Println("Price Parse error", err)
@@ -437,7 +455,7 @@ func (m *Repository) AddProduct(w http.ResponseWriter, r *http.Request) {
 	}
 
 	stock, err := strconv.Atoi(r.Form.Get("stock"))
-	if err != nil {
+	if err != nil || stock < 0 || stock > 2147483647 {
 		m.App.Session.Put(r.Context(), "error", "invalid data!")
 		http.Redirect(w, r, "/admin/add-product", http.StatusSeeOther)
 		m.App.ErrorLog.Println("Stock Parse error", err)
@@ -456,7 +474,7 @@ func (m *Repository) AddProduct(w http.ResponseWriter, r *http.Request) {
 	form := forms.New(r.PostForm)
 	data := make(map[string]interface{})
 
-	form.Required("name", "description", "price", "stock")
+	form.Required("serial", "name", "description", "price", "stock")
 	if !form.Valid() {
 		data["product"] = product
 
@@ -505,7 +523,7 @@ func (m *Repository) UpdateProduct(w http.ResponseWriter, r *http.Request) {
 	}
 
 	price, err := strconv.ParseFloat(r.Form.Get("price"), 64)
-	if err != nil {
+	if err != nil || price < 0 || math.IsNaN(price) || math.IsInf(price, 0) {
 		m.App.Session.Put(r.Context(), "error", "invalid data!")
 		http.Redirect(w, r, "/admin/add-product", http.StatusSeeOther)
 		m.App.ErrorLog.Println("Error parsing int for price")
@@ -513,7 +531,7 @@ func (m *Repository) UpdateProduct(w http.ResponseWriter, r *http.Request) {
 	}
 
 	stock, err := strconv.Atoi(r.Form.Get("stock"))
-	if err != nil {
+	if err != nil || stock < 0 || stock > 2147483647 {
 		m.App.Session.Put(r.Context(), "error", "invalid data!")
 		http.Redirect(w, r, "/admin/add-product", http.StatusSeeOther)
 		m.App.ErrorLog.Println("Error parsing int for stock")
@@ -542,7 +560,7 @@ func (m *Repository) UpdateProduct(w http.ResponseWriter, r *http.Request) {
 	form := forms.New(r.PostForm)
 	data := make(map[string]interface{})
 
-	form.Required("prod_id", "name", "description", "price", "stock")
+	form.Required("prod_id", "serial", "name", "description", "price", "stock")
 	if !form.Valid() {
 		data["product"] = product
 
@@ -756,7 +774,12 @@ func (m *Repository) PostIncreaseQty(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	qty, _ := strconv.Atoi(r.Form.Get("quantity"))
+	qty, err := strconv.Atoi(r.Form.Get("quantity"))
+	if err != nil || qty <= 0 {
+		m.App.Session.Put(r.Context(), "error", "Quantity must be a positive whole number")
+		http.Redirect(w, r, "/admin/increase-qty", http.StatusSeeOther)
+		return
+	}
 	p := models.Product{
 		Serial: r.Form.Get("serial"),
 		Units:  int32(qty),
@@ -779,6 +802,7 @@ func (m *Repository) PostIncreaseQty(w http.ResponseWriter, r *http.Request) {
 			Form: form,
 			Data: data,
 		})
+		return
 	}
 
 	prod, err := m.DB.FetchProduct(p.Serial)
@@ -863,19 +887,37 @@ func (m *Repository) PostCustomer(w http.ResponseWriter, r *http.Request) {
 
 	customerId := r.Form.Get("customerId")
 	idType := r.Form.Get("idtype")
-	cardImage, _, _ := r.FormFile("cardPhoto")
-	custImage, _, _ := r.FormFile("custPhoto")
+	cardImage, _, err := r.FormFile("cardPhoto")
+	if err != nil {
+		m.App.Session.Put(r.Context(), "error", "Choose an ID card photo")
+		http.Redirect(w, r, "/admin/add-contract", http.StatusSeeOther)
+		m.App.ErrorLog.Println(err)
+		return
+	}
+	defer cardImage.Close()
+	custImage, _, err := r.FormFile("custPhoto")
+	if err != nil {
+		m.App.Session.Put(r.Context(), "error", "Choose a customer photo")
+		http.Redirect(w, r, "/admin/add-contract", http.StatusSeeOther)
+		m.App.ErrorLog.Println(err)
+		return
+	}
+	defer custImage.Close()
 	firstName := r.Form.Get("firstname")
 	lastName := r.Form.Get("lastname")
 	hAddress := r.Form.Get("houseaddress")
 	phone := r.Form.Get("phone")
 	location := r.Form.Get("location")
 	landmark := r.Form.Get("landmark")
-	months, _ := strconv.Atoi(r.Form.Get("months"))
+	months, err := strconv.Atoi(r.Form.Get("months"))
+	if err != nil || months <= 0 {
+		m.App.Session.Put(r.Context(), "error", "Contract length must be a positive number of months")
+		http.Redirect(w, r, "/admin/add-contract", http.StatusSeeOther)
+		return
+	}
 	agreement := r.Form.Get("agreement")
 
 	ctsImage, err := helpers.ProcessImage(custImage)
-	defer custImage.Close()
 	if err != nil {
 		m.App.Session.Put(r.Context(), "error", "Can't process custumer photo")
 		http.Redirect(w, r, "/admin/add-contract", http.StatusSeeOther)
@@ -884,7 +926,6 @@ func (m *Repository) PostCustomer(w http.ResponseWriter, r *http.Request) {
 	}
 
 	crdImage, err := helpers.ProcessImage(cardImage)
-	defer cardImage.Close()
 	if err != nil {
 		m.App.Session.Put(r.Context(), "error", "Can't process ID card photo")
 		http.Redirect(w, r, "/admin/add-contract", http.StatusSeeOther)
@@ -893,7 +934,12 @@ func (m *Repository) PostCustomer(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// do necessary conversion
-	p, _ := strconv.Atoi(phone)
+	p, err := strconv.Atoi(phone)
+	if err != nil || p <= 0 {
+		m.App.Session.Put(r.Context(), "error", "Phone number must be a positive number")
+		http.Redirect(w, r, "/admin/add-contract", http.StatusSeeOther)
+		return
+	}
 
 	c := models.Customer{
 		CustomerId:   customerId,
@@ -970,7 +1016,12 @@ func (m *Repository) UpdateCustomer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	userId := m.App.Session.Get(r.Context(), "user_id").(int)
+	userId, ok := m.App.Session.Get(r.Context(), "user_id").(int)
+	if !ok {
+		m.App.Session.Put(r.Context(), "error", "Failed to get user ID")
+		http.Redirect(w, r, "/admin/edit-contract", http.StatusSeeOther)
+		return
+	}
 	customerId := r.Form.Get("customerId")
 	idType := r.Form.Get("idtype")
 	firstName := r.Form.Get("firstname")
@@ -979,31 +1030,65 @@ func (m *Repository) UpdateCustomer(w http.ResponseWriter, r *http.Request) {
 	phone := r.Form.Get("phone")
 	location := r.Form.Get("location")
 	landmark := r.Form.Get("landmark")
-	months, _ := strconv.Atoi(strings.TrimSpace(r.Form.Get("months")))
+	months, err := strconv.Atoi(strings.TrimSpace(r.Form.Get("months")))
+	if err != nil || months <= 0 {
+		m.App.Session.Put(r.Context(), "error", "Contract length must be a positive number of months")
+		http.Redirect(w, r, "/admin/edit-contract", http.StatusSeeOther)
+		return
+	}
 	agreement := r.Form.Get("agreement")
-	custImage, _, _ := r.FormFile("custPhoto")
-	cardImage, _, _ := r.FormFile("cardPhoto")
-
-	// do necessary conversion
-	p, _ := strconv.Atoi(strings.TrimSpace(phone))
-	id, _ := strconv.Atoi(r.Form.Get("cust_id"))
-
-	defer custImage.Close()
-	defer cardImage.Close()
-
-	ctsImg, err := helpers.ProcessImage(custImage)
+	p, err := strconv.Atoi(strings.TrimSpace(phone))
+	if err != nil || p <= 0 {
+		m.App.Session.Put(r.Context(), "error", "Phone number must be a positive number")
+		http.Redirect(w, r, "/admin/edit-contract", http.StatusSeeOther)
+		return
+	}
+	id, err := strconv.Atoi(r.Form.Get("cust_id"))
 	if err != nil {
-		m.App.Session.Put(r.Context(), "error", "error processing customer's image!")
-		http.Redirect(w, r, "/admin/add-contract", http.StatusSeeOther)
-		m.App.ErrorLog.Println(err)
+		m.App.Session.Put(r.Context(), "error", "Invalid customer record")
+		http.Redirect(w, r, "/admin/edit-contract", http.StatusSeeOther)
 		return
 	}
 
-	crdImg, err := helpers.ProcessImage(cardImage)
+	existing, err := m.DB.FetchCustomer(customerId)
 	if err != nil {
-		m.App.Session.Put(r.Context(), "error", "error processing id card's image!")
-		http.Redirect(w, r, "/admin/add-contract", http.StatusSeeOther)
+		m.App.Session.Put(r.Context(), "error", "Customer could not be found")
+		http.Redirect(w, r, "/admin/edit-contract", http.StatusSeeOther)
 		m.App.ErrorLog.Println(err)
+		return
+	}
+	ctsImg := existing.CustImage
+	custImage, _, imageErr := r.FormFile("custPhoto")
+	if imageErr == nil {
+		defer custImage.Close()
+		ctsImg, err = helpers.ProcessImage(custImage)
+		if err != nil {
+			m.App.Session.Put(r.Context(), "error", "error processing customer's image!")
+			http.Redirect(w, r, "/admin/edit-contract", http.StatusSeeOther)
+			m.App.ErrorLog.Println(err)
+			return
+		}
+	} else if !errors.Is(imageErr, http.ErrMissingFile) {
+		m.App.Session.Put(r.Context(), "error", "could not read customer's image")
+		http.Redirect(w, r, "/admin/edit-contract", http.StatusSeeOther)
+		m.App.ErrorLog.Println(imageErr)
+		return
+	}
+	crdImg := existing.CardImage
+	cardImage, _, imageErr := r.FormFile("cardPhoto")
+	if imageErr == nil {
+		defer cardImage.Close()
+		crdImg, err = helpers.ProcessImage(cardImage)
+		if err != nil {
+			m.App.Session.Put(r.Context(), "error", "error processing id card's image!")
+			http.Redirect(w, r, "/admin/edit-contract", http.StatusSeeOther)
+			m.App.ErrorLog.Println(err)
+			return
+		}
+	} else if !errors.Is(imageErr, http.ErrMissingFile) {
+		m.App.Session.Put(r.Context(), "error", "could not read ID card image")
+		http.Redirect(w, r, "/admin/edit-contract", http.StatusSeeOther)
+		m.App.ErrorLog.Println(imageErr)
 		return
 	}
 
@@ -1122,9 +1207,19 @@ func (m *Repository) PostWitness(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	p, _ := strconv.Atoi(r.Form.Get("phone"))
-	witnessPhoto, _, _ := r.FormFile("witnessPhoto")
-
+	p, err := strconv.Atoi(r.Form.Get("phone"))
+	if err != nil || p <= 0 {
+		m.App.Session.Put(r.Context(), "error", "Phone number must be a positive number")
+		http.Redirect(w, r, "/admin/add-witness", http.StatusSeeOther)
+		return
+	}
+	witnessPhoto, _, err := r.FormFile("witnessPhoto")
+	if err != nil {
+		m.App.Session.Put(r.Context(), "error", "Choose a witness photo")
+		http.Redirect(w, r, "/admin/add-witness", http.StatusSeeOther)
+		m.App.ErrorLog.Println(err)
+		return
+	}
 	defer witnessPhoto.Close()
 	wtnImg, err := helpers.ProcessImage(witnessPhoto)
 	if err != nil {
@@ -1199,20 +1294,45 @@ func (m *Repository) UpdateWitness(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	userId := m.App.Session.Get(r.Context(), "user_id").(int)
-	p, _ := strconv.Atoi(r.Form.Get("phone"))
-	witnessImage, _, _ := r.FormFile("witnessPhoto")
-	defer witnessImage.Close()
-
-	witnImg, err := helpers.ProcessImage(witnessImage)
+	userId, ok := m.App.Session.Get(r.Context(), "user_id").(int)
+	if !ok {
+		m.App.Session.Put(r.Context(), "error", "Failed to get user ID")
+		http.Redirect(w, r, "/admin/edit-witness", http.StatusSeeOther)
+		return
+	}
+	p, err := strconv.Atoi(r.Form.Get("phone"))
+	if err != nil || p <= 0 {
+		m.App.Session.Put(r.Context(), "error", "Phone number must be a positive number")
+		http.Redirect(w, r, "/admin/edit-witness", http.StatusSeeOther)
+		return
+	}
+	customerId := r.Form.Get("cust_id")
+	existing, err := m.DB.FetchWitness(customerId)
 	if err != nil {
-		m.App.Session.Put(r.Context(), "error", "error processing witness's image!")
-		http.Redirect(w, r, "/admin/add-witness", http.StatusSeeOther)
+		m.App.Session.Put(r.Context(), "error", "Witness could not be found")
+		http.Redirect(w, r, "/admin/edit-witness", http.StatusSeeOther)
 		m.App.ErrorLog.Println(err)
 		return
 	}
+	witnImg := existing.Image
+	witnessImage, _, imageErr := r.FormFile("witnessPhoto")
+	if imageErr == nil {
+		defer witnessImage.Close()
+		witnImg, err = helpers.ProcessImage(witnessImage)
+		if err != nil {
+			m.App.Session.Put(r.Context(), "error", "error processing witness's image!")
+			http.Redirect(w, r, "/admin/edit-witness", http.StatusSeeOther)
+			m.App.ErrorLog.Println(err)
+			return
+		}
+	} else if !errors.Is(imageErr, http.ErrMissingFile) {
+		m.App.Session.Put(r.Context(), "error", "could not read witness image")
+		http.Redirect(w, r, "/admin/edit-witness", http.StatusSeeOther)
+		m.App.ErrorLog.Println(imageErr)
+		return
+	}
 	witn := models.Witness{
-		CustomerId: r.Form.Get("cust_id"),
+		CustomerId: customerId,
 		FirstName:  r.Form.Get("firstname"),
 		LastName:   r.Form.Get("lastname"),
 		Phone:      p,
@@ -1306,6 +1426,7 @@ func (m *Repository) ItemForm(w http.ResponseWriter, r *http.Request) {
 		}
 
 		data["pageTitle"] = pt
+		data["item"] = models.Item{}
 		data["products"] = prods
 		data["customerId"] = custId
 		data["metadata"] = metaData
@@ -1337,31 +1458,45 @@ func (m *Repository) PostItem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var price float64
 	custId := r.Form.Get("cust_id")
 	serial := r.Form.Get("serial")
-	qty, _ := strconv.Atoi(r.Form.Get("quantity"))
-	deposit, _ := strconv.ParseFloat(strings.TrimPrefix(r.Form.Get("deposit"), "₵"), 64)
-	//qty, _ := strconv.Atoi(quantity)
-	prods, _ := m.App.Session.Pop(r.Context(), "products").([]models.Product)
+	qty, err := strconv.Atoi(r.Form.Get("quantity"))
+	if err != nil || qty <= 0 {
+		m.App.Session.Put(r.Context(), "error", "Quantity must be a positive whole number")
+		http.Redirect(w, r, "/admin/add-item", http.StatusSeeOther)
+		return
+	}
+	deposit, err := strconv.ParseFloat(strings.TrimSpace(strings.TrimPrefix(r.Form.Get("deposit"), "₵")), 64)
+	if err != nil || deposit < 0 || math.IsNaN(deposit) || math.IsInf(deposit, 0) {
+		m.App.Session.Put(r.Context(), "error", "Deposit must be a valid non-negative amount")
+		http.Redirect(w, r, "/admin/add-item", http.StatusSeeOther)
+		return
+	}
 
 	form := forms.New(r.Form)
 
 	form.Required("cust_id", "serial", "deposit", "quantity")
 	if !form.Valid() {
-		data := make(map[string]interface{})
 		metaData := models.FormMetaData{
 			Message: "Select Product",
 			Button:  "Post Product",
 			Url:     "/admin/add-item",
 			Section: "Contract",
 		}
+		data["pageTitle"] = models.PageTitle{
+			Main: "Contract Form", Sub: "Contract", Description: "Add Item", PlaceHolder: "Deposit Amount",
+		}
+		data["item"] = models.Item{Serial: serial, Quantity: qty, Deposit: deposit}
+		prods, fetchErr := m.DB.FetchAllProduct()
+		if fetchErr != nil {
+			m.App.ErrorLog.Println(fetchErr)
+			http.Error(w, "Could not reload products", http.StatusInternalServerError)
+			return
+		}
 		data["products"] = prods
 		data["customerId"] = custId
 		data["metadata"] = metaData
 
-		m.App.Session.Put(r.Context(), "products", prods)
-		m.App.Session.Put(r.Context(), "error", "Sorry, you took the wrong route!")
 		render.Template(w, r, "itemsform.page.html", &models.TemplateData{
 			Form: form,
 			Data: data,
@@ -1369,49 +1504,22 @@ func (m *Repository) PostItem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	//Can be refactored
-	for _, prod := range prods {
-		if prod.Serial == serial {
-			price = prod.Price
-			break
-		}
-	}
-
-	total := float64(qty) * float64(price)
 	item := models.Item{
 		CustomerId: custId,
 		Serial:     serial,
-		Price:      float64(price),
 		Quantity:   int(qty),
 		Deposit:    deposit,
-		Balance:    total - float64(deposit),
 		UserId:     userId,
 	}
 
-	prod := models.Product{
-		Serial: serial,
-		Units:  int32(qty),
-		UserId: userId,
-	}
-
-	err = m.DB.InsertItem(item)
+	item, err = m.DB.RecordCreditSale(item)
 	if err != nil {
-		m.App.Session.Put(r.Context(), "error", "Failed to insert customer items purchased")
+		m.App.Session.Put(r.Context(), "error", err.Error())
 		http.Redirect(w, r, "/admin/add-item", http.StatusSeeOther)
 		m.App.ErrorLog.Println(err)
 		return
 	}
 
-	err = m.DB.DecreaseQuantity(prod)
-	if err != nil {
-		m.DB.DeleteProduct(item.Serial)
-		m.App.Session.Put(r.Context(), "error", "Failed to insert customer items purchased")
-		http.Redirect(w, r, "/admin/add-item", http.StatusSeeOther)
-		m.App.ErrorLog.Println(err)
-		return
-	}
-
-	item.Total = total
 	data["item"] = item
 	m.App.Session.Put(r.Context(), "item", item)
 	m.App.Session.Put(r.Context(), "flash", "customer item saved!")
@@ -1439,30 +1547,51 @@ func (m *Repository) UpdateItem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var price float64
 	custId := r.Form.Get("cust_id")
 	serial := r.Form.Get("serial")
-	quantity := r.Form.Get("quantity")
-	deposit, _ := strconv.ParseFloat(strings.TrimPrefix(r.Form.Get("deposit"), "₵"), 64)
-	qty, _ := strconv.Atoi(quantity)
-	prods, _ := m.App.Session.Pop(r.Context(), "products").([]models.Product)
+	itemID, err := strconv.Atoi(r.Form.Get("item_id"))
+	if err != nil || itemID <= 0 {
+		m.App.Session.Put(r.Context(), "error", "Could not identify the item being edited")
+		http.Redirect(w, r, "/admin/edit-item", http.StatusSeeOther)
+		return
+	}
+	qty, err := strconv.Atoi(r.Form.Get("quantity"))
+	if err != nil || qty <= 0 {
+		m.App.Session.Put(r.Context(), "error", "Quantity must be a positive whole number")
+		http.Redirect(w, r, "/admin/edit-item", http.StatusSeeOther)
+		return
+	}
+	deposit, err := strconv.ParseFloat(strings.TrimSpace(strings.TrimPrefix(r.Form.Get("deposit"), "₵")), 64)
+	if err != nil || deposit < 0 || math.IsNaN(deposit) || math.IsInf(deposit, 0) {
+		m.App.Session.Put(r.Context(), "error", "Deposit must be a valid non-negative amount")
+		http.Redirect(w, r, "/admin/edit-item", http.StatusSeeOther)
+		return
+	}
 
 	form := forms.New(r.Form)
 
-	form.Required("cust_id", "serial", "deposit", "quantity")
+	form.Required("cust_id", "serial", "item_id", "deposit", "quantity")
 	if !form.Valid() {
-		data := make(map[string]interface{})
 		metaData := models.FormMetaData{
 			Message: "Select Product",
 			Button:  "Patch Product",
 			Url:     "/admin/edit-item",
 			Section: "Contract",
 		}
+		data["pageTitle"] = models.PageTitle{
+			Main: "Contract Form", Sub: "Contract", Description: "Edit Item", PlaceHolder: "Deposit Amount",
+		}
+		data["item"] = models.Item{ID: itemID, Serial: serial, Quantity: qty, Deposit: deposit}
+		prods, fetchErr := m.DB.FetchAllProduct()
+		if fetchErr != nil {
+			m.App.ErrorLog.Println(fetchErr)
+			http.Error(w, "Could not reload products", http.StatusInternalServerError)
+			return
+		}
 		data["products"] = prods
 		data["customerId"] = custId
 		data["metadata"] = metaData
 
-		m.App.Session.Put(r.Context(), "products", prods)
 		render.Template(w, r, "itemsform.page.html", &models.TemplateData{
 			Form: form,
 			Data: data,
@@ -1470,35 +1599,25 @@ func (m *Repository) UpdateItem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	//Can be refactored
-	for _, prod := range prods {
-		if prod.Serial == serial {
-			price = prod.Price
-			break
-		}
-	}
-
-	total := float64(qty) * float64(price)
 	item := models.Item{
+		ID:         itemID,
 		CustomerId: custId,
 		Serial:     serial,
-		Price:      float64(price),
 		Quantity:   int(qty),
-		Deposit:    float64(deposit),
-		Balance:    total - float64(deposit),
+		Deposit:    deposit,
 		UserId:     userId,
 	}
 
-	err = m.DB.UpdateItem(item)
+	item, err = m.DB.UpdateCreditSale(item)
 	if err != nil {
-		m.App.Session.Put(r.Context(), "error", "Purchased item could not be updated")
+		m.App.Session.Put(r.Context(), "error", err.Error())
 		http.Redirect(w, r, "/admin/edit-item", http.StatusSeeOther)
 		m.App.ErrorLog.Println(err)
 		return
 	}
 
-	item.Total = total
 	data["item"] = item
+	m.App.Session.Put(r.Context(), "item", item)
 	m.App.Session.Put(r.Context(), "flash", "customer item saved!")
 	render.Template(w, r, "displayItembought.page.html", &models.TemplateData{
 		Data: data,
@@ -1605,7 +1724,12 @@ func (m *Repository) PostPayments(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	amount, _ := strconv.ParseFloat(strings.TrimPrefix(r.Form.Get("payingamount"), "₵"), 64)
+	amount, err := strconv.ParseFloat(strings.TrimSpace(strings.TrimPrefix(r.Form.Get("payingamount"), "₵")), 64)
+	if err != nil || amount <= 0 || math.IsNaN(amount) || math.IsInf(amount, 0) {
+		m.App.Session.Put(r.Context(), "error", "Payment must be a valid amount greater than zero")
+		http.Redirect(w, r, "/admin/pay", http.StatusSeeOther)
+		return
+	}
 	data := make(map[string]interface{})
 
 	p := models.Payments{
@@ -1634,8 +1758,15 @@ func (m *Repository) PostPayments(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if p.Month == "The Month" {
-		m.App.Session.Put(r.Context(), "error", "Choose the month of payment!")
+	validMonth := false
+	for month := time.January; month <= time.December; month++ {
+		if p.Month == month.String() {
+			validMonth = true
+			break
+		}
+	}
+	if !validMonth {
+		form.Errors.Add("month", "Choose a valid month of payment")
 		metaData := models.FormMetaData{
 			Section: "Contract",
 			Message: "Add Payment Information",
@@ -1651,7 +1782,15 @@ func (m *Repository) PostPayments(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	err = m.DB.InsertPayment(p)
+	_, err = m.DB.FetchCustomer(p.CustomerId)
+	if err != nil {
+		m.App.Session.Put(r.Context(), "error", "Customer could not be found")
+		http.Redirect(w, r, "/admin/pay", http.StatusSeeOther)
+		m.App.ErrorLog.Println(err)
+		return
+	}
+
+	completed, err := m.DB.RecordPayment(p)
 	if err != nil {
 		m.App.Session.Put(r.Context(), "error", "error inserting payments! try again.")
 		http.Redirect(w, r, "/admin/pay", http.StatusSeeOther)
@@ -1659,35 +1798,7 @@ func (m *Repository) PostPayments(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	cust, err := m.DB.FetchCustomer(p.CustomerId)
-	if err != nil {
-		m.App.Session.Put(r.Context(), "error", "error fetching customer! try again.")
-		http.Redirect(w, r, "/admin/pay", http.StatusSeeOther)
-		m.App.ErrorLog.Println(err)
-		return
-	}
-
-	if cust.Months != 0 {
-		cust.Months--
-	}
-
-	err = m.DB.UpdateCustomer(cust)
-	if err != nil {
-		m.App.Session.Put(r.Context(), "error", "error updating customer! try again.")
-		http.Redirect(w, r, "/admin/pay", http.StatusSeeOther)
-		m.App.ErrorLog.Println(err)
-		return
-	}
-
-	bal, _ := m.CalcCustomerDebt(p.CustomerId)
-
-	if bal == 0.00 {
-		c := models.Customer{
-			CustomerId: p.CustomerId,
-			Status:     "off_contract",
-			UserId:     userId,
-		}
-		m.DB.UpdateContactStatus(c)
+	if completed {
 		data["payment"] = p
 		m.App.Session.Put(r.Context(), "payment", p)
 		m.App.Session.Put(r.Context(), "customerId", p.CustomerId)
@@ -1851,6 +1962,7 @@ func (m *Repository) PurchaseForm(w http.ResponseWriter, r *http.Request) {
 			Section: "Purchase",
 		}
 		data["pageTitle"] = pt
+		data["item"] = models.Item{}
 		data["products"] = p
 		data["customerId"] = custId
 		data["metadata"] = metaData
@@ -1884,19 +1996,32 @@ func (m *Repository) PostPurchase(w http.ResponseWriter, r *http.Request) {
 	}
 
 	serial := r.Form.Get("serial")
-	quantity, _ := strconv.Atoi(r.Form.Get("quantity"))
-	amount, _ := strconv.ParseFloat(r.Form.Get("amount"), 64)
-	prods, _ := m.App.Session.Pop(r.Context(), "products").([]models.Product)
+	quantity, err := strconv.Atoi(r.Form.Get("quantity"))
+	if err != nil || quantity <= 0 {
+		m.App.Session.Put(r.Context(), "error", "Quantity must be a positive whole number")
+		http.Redirect(w, r, "/admin/add-purchase", http.StatusSeeOther)
+		return
+	}
 
 	form := forms.New(r.Form)
 
-	form.Required("cust_id", "serial", "quantity", "price")
+	form.Required("serial", "quantity")
 	if !form.Valid() {
 		metaData := models.FormMetaData{
 			Message: "Select Product",
 			Button:  "Post Product",
-			Url:     "/admin/add-item",
-			Section: "Contract",
+			Url:     "/admin/add-purchase",
+			Section: "Purchase",
+		}
+		data["pageTitle"] = models.PageTitle{
+			Main: "Purchase Form", Sub: "Purchase", Description: "Add Purchase", PlaceHolder: "Enter Amount",
+		}
+		data["item"] = models.Item{Serial: serial, Quantity: quantity}
+		prods, fetchErr := m.DB.FetchAllProduct()
+		if fetchErr != nil {
+			m.App.ErrorLog.Println(fetchErr)
+			http.Error(w, "Could not reload products", http.StatusInternalServerError)
+			return
 		}
 		data["products"] = prods
 		data["customerId"] = ""
@@ -1906,34 +2031,20 @@ func (m *Repository) PostPurchase(w http.ResponseWriter, r *http.Request) {
 			Form: form,
 			Data: data,
 		})
+		return
 	}
 
 	p := models.Purchases{
 		Serial:   serial,
 		Quantity: quantity,
-		Amount:   amount,
 		UserId:   userId,
 	}
 
-	id, err := m.DB.InsertPurchase(p)
+	err = m.DB.RecordPurchase(p)
 	if err != nil {
 		m.App.Session.Put(r.Context(), "error", "Error inserting purchase! try again.")
 		http.Redirect(w, r, "/admin/add-purchase", http.StatusSeeOther)
 		m.App.ErrorLog.Println(err)
-		return
-	}
-
-	prod := models.Product{
-		Serial: serial,
-		Units:  int32(quantity),
-		UserId: userId,
-	}
-
-	err = m.DB.DecreaseQuantity(prod)
-	if err != nil {
-		m.DB.DeletePurchase(id)
-		m.App.Session.Put(r.Context(), "error", "Error inserting purchase! try again.")
-		http.Redirect(w, r, "/admin/add-purchase", http.StatusSeeOther)
 		return
 	}
 
@@ -2029,86 +2140,73 @@ func (m *Repository) ListUsers(w http.ResponseWriter, r *http.Request) {
 // BackupAndRecovery handles request for backing up and recovery from the database
 func (m *Repository) BackupAndRecovery(w http.ResponseWriter, r *http.Request) {
 	data := make(map[string]interface{})
-	var metaData models.FormMetaData
-	dumpFilePath := "/home/jofosuware/Documents/OseeEA/Backups/oseeea.sql"
+	metaData := models.FormMetaData{
+		Section: "Backup",
+		Message: "Database Backup and Restore",
+	}
+	data["metadata"] = metaData
+	data["message"] = "Backups are stored in the configured backup file. Restoring replaces the current database contents."
 
-	if r.URL.Path == "/admin/backup" {
-		metaData = models.FormMetaData{
-			Section: "Backup",
-			Url:     "/admin/backup",
-		}
-		//sourceDB := "oseeea.go"
-
-		cmd := exec.Command("pg_dump", "-Fc", "-h", "127.0.0.1", "-U", "postgres", "oseeea.go", "-f",
-			dumpFilePath)
-		cmd.Env = append(os.Environ(), "PGPASSWORD=Science@1992")
-
-		ouput, err := cmd.CombinedOutput()
-		if err != nil {
-			data["message"] = "internal server error, try again or reach out to the developer"
-			data["metadata"] = metaData
-
-			render.Template(w, r, "seedingform.page.html", &models.TemplateData{
-				Data: data,
-				Form: forms.New(nil),
-			})
-			return
-		}
-		data["message"] = "Backups is successfull!"
-		m.App.InfoLog.Println(string(ouput))
-	} else {
-		data["message"] = "Database backup is restored!"
-		metaData = models.FormMetaData{
-			Section: "Backup",
-			Url:     "/admin/restore",
-		}
-
-		tables, err := m.DB.ListTables()
-		if err != nil {
-			data["message"] = "internal server error, try again or reach out to the developer"
-			data["metadata"] = metaData
-
-			render.Template(w, r, "seedingform.page.html", &models.TemplateData{
-				Data: data,
-				Form: forms.New(nil),
-			})
-			m.App.ErrorLog.Println(err)
-			return
-		}
-
-		err = m.DB.DropTables(tables)
-		if err != nil {
-			data["message"] = "internal server error, try again or reach out to the developer"
-			data["metadata"] = metaData
-
-			render.Template(w, r, "seedingform.page.html", &models.TemplateData{
-				Data: data,
-				Form: forms.New(nil),
-			})
-			m.App.ErrorLog.Println(err)
-			return
-		}
-
-		cmd := exec.Command("pg_restore", "-d", "oseeea.go", "-h", "127.0.0.1", "-U", "postgres",
-			dumpFilePath)
-		cmd.Env = append(os.Environ(), "PGPASSWORD=Science@1992")
-
-		ouput, err := cmd.CombinedOutput()
-		if err != nil {
-			data["message"] = "internal server error, try again or reach out to the developer"
-			data["metadata"] = metaData
-
-			render.Template(w, r, "seedingform.page.html", &models.TemplateData{
-				Data: data,
-				Form: forms.New(nil),
-			})
-		}
-
-		m.App.InfoLog.Println(string(ouput))
+	if r.Method == http.MethodGet {
+		render.Template(w, r, "seedingform.page.html", &models.TemplateData{Data: data, Form: forms.New(nil)})
+		return
+	}
+	if r.Method != http.MethodPost {
+		w.Header().Set("Allow", "GET, POST")
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
 	}
 
-	render.Template(w, r, "seedingform.page.html", &models.TemplateData{
-		Data: data,
-		Form: forms.New(nil),
-	})
+	backupPath := os.Getenv("BACKUP_FILE")
+	if backupPath == "" {
+		backupPath = filepath.Join("backups", "sbma.dump")
+	}
+	backupPath, err := filepath.Abs(backupPath)
+	if err != nil {
+		http.Error(w, "invalid backup file path", http.StatusInternalServerError)
+		return
+	}
+	commandEnv, databaseName, err := config.PostgresCLIEnv()
+	if err != nil {
+		m.App.ErrorLog.Println(err)
+		http.Error(w, "database connection settings are not configured", http.StatusInternalServerError)
+		return
+	}
+
+	var cmd *exec.Cmd
+	switch r.URL.Path {
+	case "/admin/backup":
+		if err = os.MkdirAll(filepath.Dir(backupPath), 0700); err != nil {
+			m.App.ErrorLog.Println(err)
+			http.Error(w, "could not prepare backup location", http.StatusInternalServerError)
+			return
+		}
+		cmd = exec.Command("pg_dump", "-Fc", "-f", backupPath)
+	case "/admin/restore":
+		if r.FormValue("confirm") != "restore" {
+			http.Error(w, "explicit restore confirmation is required", http.StatusBadRequest)
+			return
+		}
+		if _, err = os.Stat(backupPath); err != nil {
+			m.App.ErrorLog.Println(err)
+			http.Error(w, "backup file could not be found", http.StatusNotFound)
+			return
+		}
+		cmd = exec.Command("pg_restore", "--dbname", databaseName, "--clean", "--if-exists",
+			"--single-transaction", "--no-owner", "--no-privileges", backupPath)
+	default:
+		http.NotFound(w, r)
+		return
+	}
+
+	cmd.Env = commandEnv
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		m.App.ErrorLog.Printf("database %s failed: %v: %s", filepath.Base(r.URL.Path), err, output)
+		http.Error(w, "database operation failed; check the server logs", http.StatusInternalServerError)
+		return
+	}
+	m.App.InfoLog.Printf("database %s completed: %s", filepath.Base(r.URL.Path), output)
+	data["message"] = "Database operation completed successfully."
+	render.Template(w, r, "seedingform.page.html", &models.TemplateData{Data: data, Form: forms.New(nil)})
 }

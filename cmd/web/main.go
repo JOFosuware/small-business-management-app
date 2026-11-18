@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/alexedwards/scs/v2"
+	apihandler "github.com/jofosuware/small-business-management-app/cmd/api/apiHandler"
 	"github.com/jofosuware/small-business-management-app/cmd/web/middleware"
 	"github.com/jofosuware/small-business-management-app/cmd/web/routes"
 	"github.com/jofosuware/small-business-management-app/internal/config"
@@ -32,27 +33,20 @@ func main() {
 	}
 	defer db.SQL.Close()
 
-	// Gets port from the platform env
 	portNumber := os.Getenv("PORT")
-
-	fmt.Println("Render Port #: ", portNumber)
 	if portNumber == "" {
 		portNumber = "8080"
 	}
-
-	fmt.Printf("Starting frontend server on port %s\n", portNumber)
 
 	srv := &http.Server{
 		Addr:    fmt.Sprintf(":%s", portNumber),
 		Handler: routes.Routes(&app),
 	}
 
-	err = srv.ListenAndServe()
-	log.Fatal(err)
+	log.Fatal(srv.ListenAndServe())
 }
 
 func run() (*driver.DB, error) {
-	// what am I going to put in the session
 	gob.Register(models.User{})
 	gob.Register(models.Product{})
 	gob.Register(models.Customer{})
@@ -61,29 +55,18 @@ func run() (*driver.DB, error) {
 	gob.Register(models.Item{})
 	gob.Register(models.Payments{})
 
-	//read flags
 	inProduction := flag.Bool("production", true, "application is in production")
-	//useCache := flag.Bool("cache", true, "Use template cache")
 	dbHost := flag.String("dbhost", "localhost", "Database host")
 	dbName := flag.String("dbname", "sbma", "Database name")
 	dbUser := flag.String("dbuser", "postgres", "Database user")
-	dbPass := flag.String("dbpass", "Science@1992", "Database password")
+	dbPass := flag.String("dbpass", os.Getenv("DB_PASSWORD"), "Database password")
 	dbPort := flag.Int("dbport", 5432, "Database port")
 	dbSSL := flag.String("dbssl", "disable", "Database ssl settings (disable, prefer, require)")
-
 	flag.Parse()
 
-	if *dbName == "" || *dbUser == "" {
-		fmt.Println("Missing required flags")
-		os.Exit(1)
-	}
-
-	//change this to true when in production
 	app.InProduction = *inProduction
-
 	infoLog = log.New(os.Stdout, "INFO\t", log.Ldate|log.Ltime)
 	app.InfoLog = infoLog
-
 	errorLog = log.New(os.Stdout, "ERROR\t", log.Ldate|log.Ltime|log.Lshortfile)
 	app.ErrorLog = errorLog
 
@@ -97,24 +80,18 @@ func run() (*driver.DB, error) {
 	middleware.Session = session
 	middleware.App.InProduction = app.InProduction
 
-	// connect to database
-	log.Println("Connecting to database...")
-	connectionString := fmt.Sprintf("host=%s port=%d dbname=%s user=%s password=%s sslmode=%s", *dbHost, *dbPort, *dbName, *dbUser, *dbPass, *dbSSL)
-
-	if *inProduction {
-		connectionString = "postgresql://postgres.ilmlvurperawqzzrqbye:09041992Sc!ence@!992$@aws-0-eu-central-1.pooler.supabase.com:5432/sbma"
+	connectionString, err := config.DatabaseDSN(*inProduction, *dbHost, *dbPort, *dbName, *dbUser, *dbPass, *dbSSL)
+	if err != nil {
+		return nil, err
 	}
-
 	db, err := driver.ConnectSQL(connectionString)
 	if err != nil {
-		log.Fatal("Cannot connect to database! Dying...")
+		return nil, fmt.Errorf("connect to database: %w", err)
 	}
-	log.Println("Connected to database!")
 
 	tc, err := render.CreateTemplateCache()
 	if err != nil {
-		errorLog.Println("cannot create template cache")
-		return nil, err
+		return nil, fmt.Errorf("create template cache: %w", err)
 	}
 
 	app.TemplateCache = tc
@@ -122,6 +99,11 @@ func run() (*driver.DB, error) {
 
 	repo := handlers.NewRepo(&app, db)
 	handlers.NewHandlers(repo)
+	apihandler.Repo = apihandler.Repository{
+		DB:       repo.DB,
+		ErrorLog: errorLog,
+		InfoLog:  infoLog,
+	}
 	render.NewRenderer(&app)
 	helpers.NewHandlers(&app)
 

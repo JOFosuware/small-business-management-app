@@ -1,21 +1,13 @@
 development:
   dialect: postgres
-  database: sbma
-  user: postgres
-  password: Science@1992
-  host: localhost
+  database: ${DB_NAME}
+  user: ${DB_USER}
+  password: ${DB_PASSWORD}
+  host: ${DB_HOST}
   pool: 5
 
 production:
-  dialect: postgres
-  database: sbma
-  user: postgres.ilmlvurperawqzzrqbye
-  password: 0904Sc!ence@!992$
-  host: aws-0-eu-central-1.pooler.supabase.com
-  pool: 5
+  url: {{envOr "DATABASE_URL" ""}}
 
 test:
-  url: {{envOr "TEST_DATABASE_URL" "postgres://postgres:postgres@127.0.0.1:5432/myapp_test"}}
-
-production:
-  url: {{envOr "DATABASE_URL" "postgres://postgres:postgres@127.0.0.1:5432/myapp_production"}}
+  url: {{envOr "TEST_DATABASE_URL" ""}}

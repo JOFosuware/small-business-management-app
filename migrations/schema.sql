@@ -41,7 +41,8 @@ CREATE TABLE public.customers (
     months integer,
     user_id integer,
     created_at timestamp without time zone,
-    updated_at timestamp without time zone
+    updated_at timestamp without time zone,
+    next_payment_date date
 );
 
 
@@ -77,7 +78,7 @@ CREATE TABLE public.payments (
     id integer NOT NULL,
     customer_id character varying,
     month character varying,
-    amount real,
+    amount numeric(12,2),
     payment_date timestamp without time zone,
     user_id integer,
     created_at timestamp without time zone,
@@ -118,7 +119,7 @@ CREATE TABLE public.products (
     serial character varying,
     name character varying,
     description text,
-    price real,
+    price numeric(12,2),
     units integer,
     user_id integer,
     created_at timestamp without time zone,
@@ -158,10 +159,10 @@ CREATE TABLE public.purchased_oncredit (
     id integer NOT NULL,
     customer_id character varying,
     serial character varying,
-    price real,
+    price numeric(12,2),
     quantity integer,
-    deposit real,
-    balance real,
+    deposit numeric(12,2),
+    balance numeric(12,2),
     user_id integer,
     created_at timestamp without time zone,
     updated_at timestamp without time zone
@@ -200,7 +201,7 @@ CREATE TABLE public.purchases (
     id integer NOT NULL,
     serial character varying,
     quantity integer,
-    amount real,
+    amount numeric(12,2),
     user_id integer,
     created_at timestamp without time zone,
     updated_at timestamp without time zone
@@ -254,6 +255,7 @@ CREATE TABLE public.users (
     password character varying,
     user_image bytea,
     access_level character varying,
+    password_reset_required boolean DEFAULT false NOT NULL,
     created_at timestamp without time zone,
     updated_at timestamp without time zone
 );
@@ -448,4 +450,3 @@ CREATE UNIQUE INDEX schema_migration_version_idx ON public.schema_migration USIN
 --
 -- PostgreSQL database dump complete
 --
-

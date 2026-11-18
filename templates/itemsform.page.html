@@ -35,6 +35,10 @@
             >
               <input type="hidden" name="csrf_token" value="{{.CSRFToken}}" />
               <input type="hidden" name="cust_id" value="{{$custId}}" />
+              {{if $itm.ID}}
+                <input type="hidden" name="item_id" value="{{$itm.ID}}" />
+                <input type="hidden" id="original-serial" value="{{$itm.Serial}}" />
+              {{end}}
               <input type="hidden" name="amount" id="amount" value="" />
               {{range $prod := $prods}}
                 <input type="hidden" id="{{$prod.Serial}}" value="{{$prod.Price}}" />
@@ -146,73 +150,60 @@
         const serialDiv = document.getElementById("serial")
         const inputUnitDiv = document.getElementById("quantity")
         const stockAlert = document.getElementById("stock-alert")
-        const numMonth = document.getElementById("numMonth")
         const depositEl = document.getElementById("deposit")
         const btnItem = document.getElementById("btn-item")
-        let units = ""
-        const qty = document.getElementById("quantity").value
-        let p = document.getElementById("price").value
+        const priceEl = document.getElementById("price")
+        const amountEl = document.getElementById("amount")
+        let currentUnitPrice = 0
+        let currentStock = 0
 
         let prods = [{{range index .Data "products"}} {serial: {{.Serial}}, price: {{.Price}}, units: {{.Units}}}, {{end}}]
-    
-        serialDiv.addEventListener("change", () => {
-            const serial = serialDiv.value
-            if (serial !== "no product") {
-                p = document.getElementById(serial).value
-                
-                for (let i = 0; i < prods.length; i++) {
-                  const prod = prods[i]
-                  if (serial === prod.serial) {
-                    document.getElementById("price").value = "₵" + prod.price.toFixed(2)
-                    document.getElementById("amount").value = prod.price
-                    units = prod.units
-                    if (parseInt(units) === 0) {
-                      stockAlert.innerText = "We are out of Stock for this Product!"
-                      btnItem.disabled = true
-                      inputUnitDiv.value = ""
-                    }else {
-                      stockAlert.innerText = ""
-                      btnItem.disabled = false
-                      inputUnitDiv.value = ""
-                      depositEl.value = ""
-                    }
-                    break
-                  }
-                }
-            }else {
-                document.getElementById("price").value = ""
-                document.getElementById("amount").value = ""
-                stockAlert.innerText = ""
-                btnItem.disabled = false
-                inputUnitDiv.value = ""
-            }
-        })
 
-        inputUnitDiv.addEventListener("change", () => {
-          const inputUnit = inputUnitDiv.value
-          if (parseInt(inputUnit) > parseInt(units)) {
-            stockAlert.innerHTML = `There is not enough stock to satisfy this quantity! <span class="text-dark"> Quantity left: ${units}</span>`
-            btnItem.disabled = true
-          }else {
+        const originalSerial = document.getElementById("original-serial")
+        const originalQuantity = Number(inputUnitDiv.value) || 0
+
+        function updateAmount(preserveDeposit = false) {
+          const quantity = Number(inputUnitDiv.value)
+          if (!Number.isInteger(quantity) || quantity <= 0) {
+            priceEl.value = currentUnitPrice ? "₵" + currentUnitPrice.toFixed(2) : ""
+            amountEl.value = ""
+            if (depositEl.required) depositEl.value = ""
             stockAlert.innerText = ""
-            btnItem.disabled = false
-            
-            //price = document.getElementById("price").value
-            price = p.replace("₵", "")
-            if(qty !== ""){
-              price /= qty
-            }
-  
-            let totalPrice = (parseInt(price) * parseInt(inputUnit))
-            // if(inputUnit == 1){
-            //   totalPrice = p.replace("₵", "")
-            // }
-
-            
-            document.getElementById("price").value = "₵" + (totalPrice * 1).toFixed(2)
-            depositEl.value = "₵" + (totalPrice * 0.5).toFixed(2)
-            document.getElementById("amount").value = parseInt(price) * parseInt(inputUnit)
+            btnItem.disabled = !serialDiv.value
+            return
           }
-        })
+          if (quantity > currentStock) {
+            stockAlert.innerText = `There is not enough stock to satisfy this quantity! Quantity left: ${currentStock}`
+            btnItem.disabled = true
+            return
+          }
+
+          const total = Math.round(currentUnitPrice * quantity * 100) / 100
+          stockAlert.innerText = ""
+          priceEl.value = "₵" + total.toFixed(2)
+          amountEl.value = total.toFixed(2)
+          if (depositEl.required && !preserveDeposit) depositEl.value = "₵" + (total * 0.5).toFixed(2)
+          btnItem.disabled = false
+        }
+
+        function updateSelectedProduct(preserveQuantity = false) {
+          const product = prods.find(product => product.serial === serialDiv.value)
+          currentUnitPrice = product ? Number(product.price) : 0
+          currentStock = product ? Number(product.units) : 0
+          if (product && originalSerial && originalSerial.value === product.serial) {
+            currentStock += originalQuantity
+          }
+          if (!preserveQuantity) inputUnitDiv.value = ""
+          priceEl.value = currentUnitPrice ? "₵" + currentUnitPrice.toFixed(2) : ""
+          amountEl.value = ""
+          if (depositEl.required && !preserveQuantity) depositEl.value = ""
+          stockAlert.innerText = product && currentStock <= 0 ? "We are out of stock for this product!" : ""
+          btnItem.disabled = !product || currentStock <= 0
+          if (preserveQuantity && inputUnitDiv.value) updateAmount(true)
+        }
+
+        serialDiv.addEventListener("change", updateSelectedProduct)
+        inputUnitDiv.addEventListener("input", updateAmount)
+        if (serialDiv.value) updateSelectedProduct(true)
     </script>
 {{end}}

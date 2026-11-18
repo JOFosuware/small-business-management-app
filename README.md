@@ -77,8 +77,29 @@ This is a web-based application designed to help small businesses manage their i
 
 2.  **Set up the database:**
     *   Create a PostgreSQL database.
-    *   Configure your database connection in the `database.yml` file for development and production environments.
+    *   Configure production with `DATABASE_URL`. For local development, set `DB_PASSWORD` and run each server with `-production=false` (or provide the existing database flags). The application no longer contains a fallback database password.
     *   Apply the database migrations located in the `/migrations` directory to set up the required tables.
+    *   For an existing installation, also apply the migrations
+        `20261118135800_add_customer_next_payment_date` and
+        `20261118135900_use_exact_currency_columns` and
+        `20261118140000_require_existing_users_to_reset_password` before running the updated application.
+        The first records recurring contract due dates (backfilled one month after the latest recorded
+        payment, or after contract creation if there are no payments); the second stores currency with
+        two-decimal precision; the third requires existing accounts to change their password at next sign-in.
+    *   To bootstrap the first superuser, set a random `SETUP_TOKEN` of at least 32 characters and
+        POST the signup fields to `/developer` with that value in the `X-Setup-Token` header. Unset
+        `SETUP_TOKEN` immediately after setup. Once a user exists, the endpoint refuses further setup.
+    *   Set `API_TOKEN` to a random secret of at least 32 characters for the standalone API service.
+        External clients must send an `Authorization` header with the Bearer scheme and configured
+        token value. Do not expose this token in browser JavaScript; the web interface uses its
+        authenticated session for same-origin `/api` requests.
+    *   Database backup and restore use `DATABASE_URL` plus `pg_dump`/`pg_restore`. Set `BACKUP_FILE`
+        to override the default `backups/sbma.dump` location. Restore is available only as an
+        authenticated superuser POST and runs transactionally.
+    *   Rotate any database or other operational credentials that were ever committed to Git history.
+        Revoke the old credentials at their provider, issue replacements, update deployment secrets
+        such as `DATABASE_URL`/`DB_PASSWORD`, and redeploy. Removing a secret from the current source
+        or rewriting Git history does not invalidate the old credential.
 
 3.  **Build and run the application (Windows or Linux):**
     *   The `Makefile` contains commands to build and run the application. On Windows, install GNU Make and use PowerShell; builds produce `.exe` files.
@@ -88,11 +109,13 @@ This is a web-based application designed to help small businesses manage their i
 
 ## Usage
 
-Once the application is running, you can access the web interface by navigating to `http://localhost:8080` in your browser. The API is available at `http://localhost:8081`.
+Once the application is running, you can access the web interface by navigating to `http://localhost:8080` in your browser. The standalone API is available at `http://localhost:8081` and requires the `API_TOKEN` bearer credential. Browser requests made by the web interface use its authenticated session instead.
 
 ## API Endpoints
 
-The following are the main API endpoints available:
+The following are the main API endpoints available on the standalone API service. All require an
+`Authorization` header using the Bearer scheme and configured `API_TOKEN`. The web UI also exposes
+these routes on its own origin and requires an authenticated web session.
 
 *   `POST /api/customer-debt/{id}`: Get the debt for a specific customer.
 *   `GET /api/owing-today`: Get a list of customers who have payments due today.
@@ -100,7 +123,6 @@ The following are the main API endpoints available:
 *   `GET /api/list-customers/{page}`: Get a paginated list of customers.
 *   `GET /api/list-payments/{page}`: Get a paginated list of payments.
 *   `GET /api/list-purchases/{page}`: Get a paginated list of purchases.
-*   `GET /api/expired`: Endpoint to handle system expiration (e.g., for a free trial).
 
 ## Database Schema
 

@@ -6,6 +6,7 @@ import (
 	"github.com/go-chi/chi"
 	chiMiddleware "github.com/go-chi/chi/middleware"
 	"github.com/go-chi/cors"
+	"github.com/jofosuware/small-business-management-app/cmd/api/apiRoutes"
 	"github.com/jofosuware/small-business-management-app/cmd/web/middleware"
 	"github.com/jofosuware/small-business-management-app/internal/config"
 	"github.com/jofosuware/small-business-management-app/internal/handlers"
@@ -23,12 +24,12 @@ func Routes(app *config.AppConfig) http.Handler {
 	}))
 
 	mux.Use(chiMiddleware.Recoverer)
-	//mux.Use(middleware.NoSurf)
+	mux.Use(middleware.NoSurf)
 	mux.Use(middleware.SessionLoad)
 
 	mux.Get("/", handlers.Repo.Home)
 	mux.Post("/login", handlers.Repo.PostLogin)
-	mux.Get("/logout", handlers.Repo.Logout)
+	mux.Post("/logout", handlers.Repo.Logout)
 	mux.Post("/developer", handlers.Repo.PostDeveloper)
 
 	fileServer := http.FileServer(http.Dir("./static"))
@@ -76,15 +77,22 @@ func Routes(app *config.AppConfig) http.Handler {
 		mux.Get("/list-purchases/{pages}", handlers.Repo.ListPurchases)
 
 		//Users Route
-		mux.Get("/signup", handlers.Repo.UserForm)
-		mux.Get("/edit-user", handlers.Repo.UserForm)
-		mux.Post("/signup", handlers.Repo.PostUser)
-		mux.Get("/list-users", handlers.Repo.ListUsers)
+		mux.With(middleware.Superuser).Post("/signup", handlers.Repo.PostUser)
+		mux.With(middleware.Superuser).Get("/signup", handlers.Repo.UserForm)
+		mux.With(middleware.Superuser).Get("/edit-user", handlers.Repo.UserForm)
+		mux.With(middleware.Superuser).Get("/list-users", handlers.Repo.ListUsers)
 		mux.Post("/resetPassword", handlers.Repo.PostReset)
 
 		//Backup and Recovery Route
-		mux.Get("/backup", handlers.Repo.BackupAndRecovery)
-		mux.Get("/restore", handlers.Repo.BackupAndRecovery)
+		mux.With(middleware.Superuser).Get("/backup", handlers.Repo.BackupAndRecovery)
+		mux.With(middleware.Superuser).Get("/restore", handlers.Repo.BackupAndRecovery)
+		mux.With(middleware.Superuser).Post("/backup", handlers.Repo.BackupAndRecovery)
+		mux.With(middleware.Superuser).Post("/restore", handlers.Repo.BackupAndRecovery)
+	})
+
+	mux.Route("/api", func(mux chi.Router) {
+		mux.Use(middleware.Auth)
+		apiRoutes.Register(mux)
 	})
 
 	return mux

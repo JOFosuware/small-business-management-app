@@ -80,7 +80,7 @@
                           <option value="January">January</option>
                           <option value="February">February</option>
                           <option value="March">March</option>
-                          <option value="Apirl">Apirl</option>
+                          <option value="April">April</option>
                           <option value="May">May</option>
                           <option value="June">June</option>
                           <option value="July">July</option>
@@ -133,7 +133,7 @@
 
 {{define "js"}}
     <script>
-        const apiUrl = "https://sbma-backend.onrender.com/api"
+        const apiBaseUrl = "/api"
         const custIdEl = document.getElementById("customerId")
         const balEl = document.getElementById("balance")
         const pAmountEl = document.getElementById("payingAmount")
@@ -150,17 +150,24 @@
 
           errEl.innerText = ""
 
-            const apiUrl = `${apiUrl}/customer-debt/${custId}`
+            const requestUrl = `${apiBaseUrl}/customer-debt/${encodeURIComponent(custId)}`
             const requestHeader = {
                 method: "POST",
                 headers: {
-                    "Content-Type": "application/json"
+                    "Content-Type": "application/json",
+                    "X-CSRF-Token": "{{.CSRFToken}}"
                 }
             }
 
 
-            fetch(apiUrl, requestHeader)
-                .then(response => response.json())
+            addPayBtn.disabled = true
+            fetch(requestUrl, requestHeader)
+                .then(response => {
+                    if (!response.ok) {
+                      throw new Error("Could not retrieve the customer balance")
+                    }
+                    return response.json()
+                })
                 .then((res) => {
                     if(res.error === true){
                       throw new Error(res.message)
@@ -176,7 +183,6 @@
                       return
                     }
 
-                    console.log(res)
                     addPayBtn.disabled = false
                     balErrEl.innerText = ""
                     balEl.value = "₵" + res.debt

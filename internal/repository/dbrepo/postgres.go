@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"time"
 
 	"github.com/jofosuware/small-business-management-app/internal/models"
@@ -11,7 +12,11 @@ import (
 )
 
 func (m *postgresDBRepo) AllUsers() bool {
-	return true
+	var exists bool
+	if err := m.DB.QueryRow(`select exists(select 1 from users)`).Scan(&exists); err != nil {
+		return true
+	}
+	return exists
 }
 
 // Authenticate authenticates a user
@@ -69,7 +74,7 @@ func (m *postgresDBRepo) ResetUser(u models.User) error {
 
 	query := `
 			update users
-				set password = $1, updated_at = $2
+				set password = $1, password_reset_required = false, updated_at = $2
 			where
 				user_name = $3
 	`
@@ -93,8 +98,8 @@ func (m *postgresDBRepo) FetchUser(username string) (models.User, error) {
 
 	u := models.User{}
 	quary := `select 
-				id, first_name, last_name, user_name, password, access_level, user_image, created_at, 
-				updated_at
+				id, first_name, last_name, user_name, password, access_level, password_reset_required,
+				user_image, created_at, updated_at
 		      from users where user_name = $1`
 
 	row := m.DB.QueryRowContext(ctx, quary, username)
@@ -105,6 +110,7 @@ func (m *postgresDBRepo) FetchUser(username string) (models.User, error) {
 		&u.Username,
 		&u.Password,
 		&u.AccessLevel,
+		&u.PasswordResetRequired,
 		&u.Image,
 		&u.CreatedAt,
 		&u.UpdatedAt,
@@ -419,11 +425,13 @@ func (m *postgresDBRepo) InsertCustomer(c models.Customer) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 
-	query := `insert into customers 
+	now := time.Now()
+	query := `insert into customers
 				(customer_id, cust_image, id_type, card_image, first_name, last_name, house_address, phone, location, 
-					landmark, contract_status, months, agreement, user_id, created_at, updated_at) 
-			  values 
-			  	($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16) 
+					landmark, contract_status, months, agreement, user_id, created_at, updated_at, next_payment_date)
+			  values
+				($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16,
+				 $15::date + INTERVAL '1 month')
 	`
 	_, err := m.DB.ExecContext(ctx, query,
 		c.CustomerId,
@@ -440,8 +448,8 @@ func (m *postgresDBRepo) InsertCustomer(c models.Customer) error {
 		c.Months,
 		c.Agreement,
 		c.UserId,
-		time.Now(),
-		time.Now(),
+		now,
+		now,
 	)
 
 	if err != nil {
@@ -648,6 +656,86 @@ func (m *postgresDBRepo) InsertItem(itm models.Item) error {
 	return nil
 }
 
+func (m *postgresDBRepo) RecordCreditSale(itm models.Item) (models.Item, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	tx, err := m.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return models.Item{}, err
+	}
+	defer tx.Rollback()
+
+	var status string
+	err = tx.QueryRowContext(ctx,
+		`select contract_status from customers where customer_id = $1 for update`,
+		itm.CustomerId,
+	).Scan(&status)
+	if err != nil {
+		return models.Item{}, err
+	}
+	if status != "on_contract" {
+		return models.Item{}, errors.New("customer does not have an active contract")
+	}
+
+	var price float64
+	err = tx.QueryRowContext(ctx,
+		`select price from products where serial = $1 for update`,
+		itm.Serial,
+	).Scan(&price)
+	if err != nil {
+		return models.Item{}, err
+	}
+	if itm.Quantity <= 0 || itm.Deposit < 0 || math.IsNaN(itm.Deposit) || math.IsInf(itm.Deposit, 0) {
+		return models.Item{}, errors.New("quantity and deposit must be valid positive amounts")
+	}
+	if price < 0 {
+		return models.Item{}, errors.New("product price cannot be negative")
+	}
+
+	itm.Deposit = math.Round(itm.Deposit*100) / 100
+	total := math.Round(price*float64(itm.Quantity)*100) / 100
+	if itm.Deposit > total {
+		return models.Item{}, errors.New("deposit cannot exceed the item total")
+	}
+
+	result, err := tx.ExecContext(ctx,
+		`update products
+		 set units = units - $1, user_id = $2, updated_at = $3
+		 where serial = $4 and units >= $1`,
+		itm.Quantity, itm.UserId, time.Now(), itm.Serial,
+	)
+	if err != nil {
+		return models.Item{}, err
+	}
+	updated, err := result.RowsAffected()
+	if err != nil {
+		return models.Item{}, err
+	}
+	if updated != 1 {
+		return models.Item{}, errors.New("insufficient stock")
+	}
+
+	itm.Price = price
+	itm.Total = total
+	itm.Balance = math.Round((total-itm.Deposit)*100) / 100
+	err = tx.QueryRowContext(ctx,
+		`insert into purchased_oncredit
+		 (customer_id, serial, price, quantity, deposit, balance, user_id, created_at, updated_at)
+		 values ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+		 returning id`,
+		itm.CustomerId, itm.Serial, itm.Price, itm.Quantity, itm.Deposit, itm.Balance,
+		itm.UserId, time.Now(), time.Now(),
+	).Scan(&itm.ID)
+	if err != nil {
+		return models.Item{}, err
+	}
+	if err = tx.Commit(); err != nil {
+		return models.Item{}, err
+	}
+	return itm, nil
+}
+
 // UpdateItem updates item in the database by ID
 func (m *postgresDBRepo) UpdateItem(itm models.Item) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
@@ -680,6 +768,136 @@ func (m *postgresDBRepo) UpdateItem(itm models.Item) error {
 	}
 
 	return nil
+}
+
+func (m *postgresDBRepo) UpdateCreditSale(itm models.Item) (models.Item, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if itm.ID <= 0 || itm.Quantity <= 0 || itm.Deposit < 0 || math.IsNaN(itm.Deposit) || math.IsInf(itm.Deposit, 0) {
+		return models.Item{}, errors.New("item, quantity, and deposit must be valid")
+	}
+	itm.Deposit = math.Round(itm.Deposit*100) / 100
+
+	tx, err := m.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return models.Item{}, err
+	}
+	defer tx.Rollback()
+
+	var status string
+	if err := tx.QueryRowContext(ctx,
+		`select contract_status from customers where customer_id = $1 for update`,
+		itm.CustomerId,
+	).Scan(&status); err != nil {
+		return models.Item{}, err
+	}
+	if status != "on_contract" {
+		return models.Item{}, errors.New("customer does not have an active contract")
+	}
+
+	var originalSerial string
+	var originalQuantity int
+	err = tx.QueryRowContext(ctx,
+		`select serial, quantity from purchased_oncredit
+		 where customer_id = $1 and id = $2 for update`,
+		itm.CustomerId, itm.ID,
+	).Scan(&originalSerial, &originalQuantity)
+	if err != nil {
+		return models.Item{}, err
+	}
+
+	serials := []string{originalSerial}
+	if itm.Serial != originalSerial {
+		serials = append(serials, itm.Serial)
+	}
+	if serials[0] > serials[len(serials)-1] {
+		serials[0], serials[len(serials)-1] = serials[len(serials)-1], serials[0]
+	}
+	type productStock struct {
+		price float64
+		units int
+	}
+	products := make(map[string]productStock, len(serials))
+	for _, serial := range serials {
+		var product productStock
+		err = tx.QueryRowContext(ctx,
+			`select price, units from products where serial = $1 for update`,
+			serial,
+		).Scan(&product.price, &product.units)
+		if err != nil {
+			return models.Item{}, err
+		}
+		products[serial] = product
+	}
+
+	if itm.Serial == originalSerial {
+		if products[itm.Serial].units+originalQuantity < itm.Quantity {
+			return models.Item{}, errors.New("insufficient stock")
+		}
+		_, err = tx.ExecContext(ctx,
+			`update products set units = units + $1 - $2, user_id = $3, updated_at = $4
+			 where serial = $5`,
+			originalQuantity, itm.Quantity, itm.UserId, time.Now(), itm.Serial,
+		)
+	} else {
+		_, err = tx.ExecContext(ctx,
+			`update products set units = units + $1, user_id = $2, updated_at = $3
+			 where serial = $4`,
+			originalQuantity, itm.UserId, time.Now(), originalSerial,
+		)
+		if err == nil {
+			result, updateErr := tx.ExecContext(ctx,
+				`update products set units = units - $1, user_id = $2, updated_at = $3
+				 where serial = $4 and units >= $1`,
+				itm.Quantity, itm.UserId, time.Now(), itm.Serial,
+			)
+			err = updateErr
+			if err == nil {
+				var rows int64
+				rows, err = result.RowsAffected()
+				if err == nil && rows != 1 {
+					err = errors.New("insufficient stock")
+				}
+			}
+		}
+	}
+	if err != nil {
+		return models.Item{}, err
+	}
+
+	price := products[itm.Serial].price
+	if price < 0 {
+		return models.Item{}, errors.New("product price cannot be negative")
+	}
+	total := math.Round(price*float64(itm.Quantity)*100) / 100
+	if itm.Deposit > total {
+		return models.Item{}, errors.New("deposit cannot exceed the item total")
+	}
+	itm.Price = price
+	itm.Total = total
+	itm.Balance = math.Round((total-itm.Deposit)*100) / 100
+	result, err := tx.ExecContext(ctx,
+		`update purchased_oncredit
+		 set serial = $1, price = $2, quantity = $3, deposit = $4, balance = $5,
+		     user_id = $6, updated_at = $7
+		 where customer_id = $8 and id = $9`,
+		itm.Serial, itm.Price, itm.Quantity, itm.Deposit, itm.Balance, itm.UserId,
+		time.Now(), itm.CustomerId, itm.ID,
+	)
+	if err != nil {
+		return models.Item{}, err
+	}
+	updated, err := result.RowsAffected()
+	if err != nil {
+		return models.Item{}, err
+	}
+	if updated != 1 {
+		return models.Item{}, errors.New("credit sale was not updated")
+	}
+	if err = tx.Commit(); err != nil {
+		return models.Item{}, err
+	}
+	return itm, nil
 }
 
 // UpdateBalance updates balance of items purchased in the database by ID
@@ -773,8 +991,118 @@ func (m *postgresDBRepo) InsertPayment(p models.Payments) error {
 	if err != nil {
 		return err
 	}
-
 	return nil
+}
+
+func (m *postgresDBRepo) RecordPayment(p models.Payments) (bool, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	if p.Amount <= 0 || math.IsNaN(p.Amount) || math.IsInf(p.Amount, 0) {
+		return false, errors.New("payment amount must be greater than zero")
+	}
+
+	tx, err := m.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return false, err
+	}
+	defer tx.Rollback()
+
+	var status string
+	err = tx.QueryRowContext(ctx,
+		`select contract_status from customers where customer_id = $1 for update`,
+		p.CustomerId,
+	).Scan(&status)
+	if err != nil {
+		return false, err
+	}
+	if status != "on_contract" {
+		return false, errors.New("customer does not have an active contract")
+	}
+
+	var itemBalance, payments float64
+	err = tx.QueryRowContext(ctx,
+		`select coalesce((select sum(balance) from purchased_oncredit where customer_id = $1), 0),
+			        coalesce((select sum(amount) from payments where customer_id = $1), 0)`,
+		p.CustomerId,
+	).Scan(&itemBalance, &payments)
+	if err != nil {
+		return false, err
+	}
+	p.Amount = math.Round(p.Amount*100) / 100
+	if p.Amount <= 0 {
+		return false, errors.New("payment amount must be at least one cent")
+	}
+	outstanding := math.Round((itemBalance-payments)*100) / 100
+	if outstanding <= 0 {
+		return false, errors.New("customer has no outstanding balance")
+	}
+	if p.Amount > outstanding {
+		return false, errors.New("payment cannot exceed the outstanding balance")
+	}
+
+	now := time.Now()
+	_, err = tx.ExecContext(ctx,
+		`insert into payments
+			 (customer_id, month, amount, payment_date, user_id, created_at, updated_at)
+			 values ($1, $2, $3, $4, $5, $6, $7)`,
+		p.CustomerId, p.Month, p.Amount, now, p.UserId, now, now,
+	)
+	if err != nil {
+		return false, err
+	}
+
+	completed := math.Round((outstanding-p.Amount)*100) == 0
+	_, err = tx.ExecContext(ctx,
+		`update customers
+			 set months = greatest(months - 1, 0),
+			     next_payment_date = coalesce(next_payment_date, current_date) + interval '1 month',
+			     contract_status = case when $1 then 'off_contract' else contract_status end,
+			     user_id = $2, updated_at = $3
+			 where customer_id = $4`,
+		completed, p.UserId, now, p.CustomerId,
+	)
+	if err != nil {
+		return false, err
+	}
+	if err = tx.Commit(); err != nil {
+		return false, err
+	}
+	return completed, nil
+}
+
+func (m *postgresDBRepo) CustomersOwingToday() ([]models.Customer, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+
+	rows, err := m.DB.QueryContext(ctx,
+		`select customer_id, first_name, last_name, phone, house_address, location, landmark,
+			        contract_status, months, user_id, created_at, updated_at
+			 from customers
+			 where contract_status = 'on_contract' and next_payment_date <= current_date
+			 order by next_payment_date, customer_id`,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var customers []models.Customer
+	for rows.Next() {
+		var customer models.Customer
+		if err := rows.Scan(
+			&customer.CustomerId, &customer.FirstName, &customer.LastName, &customer.Phone,
+			&customer.HouseAddress, &customer.Location, &customer.Landmark, &customer.Status,
+			&customer.Months, &customer.UserId, &customer.CreatedAt, &customer.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		customers = append(customers, customer)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return customers, nil
 }
 
 // CustomerPayment fetches the payment made by a customer with his/her id
@@ -834,8 +1162,63 @@ func (m *postgresDBRepo) InsertPurchase(p models.Purchases) (int, error) {
 	if err != nil {
 		return id, err
 	}
-
 	return id, nil
+}
+
+func (m *postgresDBRepo) RecordPurchase(p models.Purchases) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	if p.Quantity <= 0 {
+		return errors.New("quantity must be greater than zero")
+	}
+
+	tx, err := m.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	var price float64
+	err = tx.QueryRowContext(ctx,
+		`select price from products where serial = $1 for update`,
+		p.Serial,
+	).Scan(&price)
+	if err != nil {
+		return err
+	}
+	if price < 0 {
+		return errors.New("product price cannot be negative")
+	}
+	p.Amount = math.Round(price*float64(p.Quantity)*100) / 100
+
+	result, err := tx.ExecContext(ctx,
+		`update products
+			 set units = units - $1, user_id = $2, updated_at = $3
+			 where serial = $4 and units >= $1`,
+		p.Quantity, p.UserId, time.Now(), p.Serial,
+	)
+	if err != nil {
+		return err
+	}
+	updated, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if updated != 1 {
+		return errors.New("insufficient stock")
+	}
+
+	now := time.Now()
+	_, err = tx.ExecContext(ctx,
+		`insert into purchases (serial, quantity, amount, user_id, created_at, updated_at)
+			 values ($1, $2, $3, $4, $5, $6)`,
+		p.Serial, p.Quantity, p.Amount, p.UserId, now, now,
+	)
+	if err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // DeletePurchase removes purchases from the database by its id number

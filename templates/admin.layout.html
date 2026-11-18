@@ -135,10 +135,13 @@
                 <span>Administrator</span>
               </li>
               <li>
-                <a class="dropdown-item d-flex align-items-center" href="/logout">
+                <form action="/logout" method="post">
+                  <input type="hidden" name="csrf_token" value="{{.CSRFToken}}" />
+                  <button class="dropdown-item d-flex align-items-center" type="submit">
                   <i class="bi bi-box-arrow-right"></i>
                   <span>Sign Out</span>
-                </a>
+                  </button>
+                </form>
               </li>
             </ul>
             <!-- End Profile Dropdown Items -->
@@ -390,8 +393,7 @@
 
     <script>
       let attention = Prompt()
-      const apiUrl = "https://sbma-backend.onrender.com/api"
-      //const apiUrl = "http://localhost:8081/api"
+      const apiUrl = "/api"
 
       function notify(msg, msgType) {
           notie.alert({
@@ -402,24 +404,6 @@
           })
       }
 
-
-      // window.addEventListener("DOMContentLoaded", function(){
-      //   const dtEl = document.getElementById("deperidot")
-      //   const today = new Date()
-      //   if(today.getDate() >= 7 && today.getMonth() === 3){
-      //     fetch(`${apiUrl}/expired`)
-      //     .then(resp => resp.json())
-      //     .then(function(resp){
-      //         if(!resp.error){
-      //           alert("Testing period is over, call the developer!")
-      //         }
-      //     })
-      //   setTimeout(function(){
-      //     dtEl.click()
-      //     return
-      //   }, 1000)
-      //   }
-      // })
 
       // const navigatePage = ()=>{
       //   const nextPage = document.getElementById("nextPage")
@@ -451,14 +435,16 @@
       if(owingBtn !== null) {
         owingBtn.addEventListener("click", function(){
           fetch(`${apiUrl}/owing-today`)
-            .then(resp => resp.json())
+            .then(resp => resp.json().then(data => {
+              if (!resp.ok) throw new Error(data.message || "Could not retrieve payments due today")
+              return data
+            }))
             .then(function(data){
-              if(data === null) {
-                throw new Error("No payment is due today!")
+              if (!Array.isArray(data)) {
+                throw new Error(data.message || "Could not retrieve payments due today")
               }
-
-              if(data.error){
-                throw new Error("Something went wrong, try again or call the developer!")
+              if (data.length === 0) {
+                throw new Error("No payment is due today!")
               }
               let htmlList = `
                 <table class="table">

@@ -6,15 +6,16 @@ import (
 
 // User Data struct
 type User struct {
-	ID          int
-	FirstName   string
-	LastName    string
-	Username    string
-	Password    string
-	AccessLevel string
-	Image       []byte
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
+	ID                    int
+	FirstName             string
+	LastName              string
+	Username              string
+	Password              string
+	AccessLevel           string
+	PasswordResetRequired bool
+	Image                 []byte
+	CreatedAt             time.Time
+	UpdatedAt             time.Time
 }
 
 // Product Data struct

@@ -113,6 +113,21 @@
               </div>
 
               <div class="row mt-3">
+                <div class="col-12 col-sm-6">
+                  {{with .Form.Errors.Get "password"}}
+                  <label class="text-danger">{{.}}</label>
+                  {{end}}
+                  <input type="password" name="password" class="form-control" placeholder="Initial password (12+ characters)" minlength="12" required />
+                </div>
+                <div class="col-12 col-sm-6">
+                  {{with .Form.Errors.Get "repeatPassword"}}
+                  <label class="text-danger">{{.}}</label>
+                  {{end}}
+                  <input type="password" name="repeatPassword" class="form-control" placeholder="Repeat initial password" minlength="12" required />
+                </div>
+              </div>
+
+              <div class="row mt-3">
                 <div class="col-12">
                   <label for="userPhoto" class="form-label"><i class="bi bi-image"></i> Choose User Photo</label>
                   <input class="form-control" name="userPhoto" type="file" id="userPhoto">

@@ -30,14 +30,19 @@ type DatabaseRepo interface {
 	InsertWitnessData(w models.Witness) (models.Witness, error)
 	UpdateWitness(w models.Witness) error
 	InsertItem(itm models.Item) error
+	RecordCreditSale(itm models.Item) (models.Item, error)
 	UpdateItem(itm models.Item) error
+	UpdateCreditSale(itm models.Item) (models.Item, error)
 	UpdateBalance(itm models.Item) error
 	CustomerDebt(customerId string) ([]models.Item, error)
 	InsertPayment(p models.Payments) error
+	RecordPayment(p models.Payments) (bool, error)
+	CustomersOwingToday() ([]models.Customer, error)
 	FetchAllPayment() ([]models.Payments, error)
 	FetchPaymentsByPage(page int) ([]models.Payments, error)
 	CustomerPayment(customerId string) ([]models.Payments, error)
 	InsertPurchase(models.Purchases) (int, error)
+	RecordPurchase(models.Purchases) error
 	FetchAllPurchase() ([]models.Purchases, error)
 	FetchPurchaseByPage(page int) ([]models.Purchases, error)
 	DeletePurchase(int) error
