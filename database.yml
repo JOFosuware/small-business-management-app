@@ -1,9 +1,9 @@
 development:
   dialect: postgres
-  database: ${DB_NAME}
-  user: ${DB_USER}
-  password: ${DB_PASSWORD}
-  host: ${DB_HOST}
+  database: sbma
+  user: postgres.ilmlvurperawqzzrqbye
+  password: 09041992Sc!ence@!992$
+  host: aws-0-eu-central-1.pooler.supabase.com
   pool: 5
 
 production:

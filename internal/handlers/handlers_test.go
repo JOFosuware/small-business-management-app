@@ -313,7 +313,7 @@ func TestPostDeveloperCreatesSuperuserWithSetupToken(t *testing.T) {
 	}
 }
 
-func TestPostDeveloperReportsCompletedSetup(t *testing.T) {
+func TestPostDeveloperReportsExistingAccount(t *testing.T) {
 	t.Setenv("SETUP_TOKEN", "0123456789abcdef0123456789abcdef")
 	db := &handlerTestDB{created: false}
 	handler := handlerTestRepo(db)
@@ -329,6 +329,9 @@ func TestPostDeveloperReportsCompletedSetup(t *testing.T) {
 
 	if response.Code != http.StatusForbidden {
 		t.Fatalf("status = %d, want %d", response.Code, http.StatusForbidden)
+	}
+	if response.Body.String() != "initial setup is blocked because the configured database already contains a user account\n" {
+		t.Fatalf("unexpected setup rejection message: %q", response.Body.String())
 	}
 }
 
@@ -637,14 +640,39 @@ func TestPostLoginAuthenticatesAndRedirects(t *testing.T) {
 	}
 }
 
-func TestPostUserCreatesUserWithHashedPassword(t *testing.T) {
+func TestPostLoginRequiresPasswordResetWithoutStoringPasswordHashInSession(t *testing.T) {
+	db := &handlerTestDB{user: models.User{
+		ID: 9, Username: "ada", Password: "bcrypt-hash", PasswordResetRequired: true,
+	}}
+	repo := handlerTestRepo(db)
+	form := url.Values{"username": {"ada"}, "password": {"temporary-password"}}
+	request := httptest.NewRequest(http.MethodPost, "/login", strings.NewReader(form.Encode()))
+	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	response := httptest.NewRecorder()
+	var sessionUser models.User
+	repo.App.Session.LoadAndSave(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		repo.PostLogin(w, r)
+		sessionUser, _ = repo.App.Session.Get(r.Context(), "user").(models.User)
+	})).ServeHTTP(response, request)
+
+	if response.Code != http.StatusOK || !sessionUser.PasswordResetRequired {
+		t.Fatalf("login response = %d, reset required = %t", response.Code, sessionUser.PasswordResetRequired)
+	}
+	if sessionUser.Password != "" {
+		t.Fatal("password hash was stored in the session")
+	}
+	if !strings.Contains(response.Body.String(), "Change Password") {
+		t.Fatal("password reset form was not shown")
+	}
+}
+
+func TestPostUserCreatesUserWithUniqueTemporaryPassword(t *testing.T) {
 	db := &handlerTestDB{}
 	repo := handlerTestRepo(db)
 	var body bytes.Buffer
 	writer := multipart.NewWriter(&body)
 	fields := map[string]string{
 		"firstname": "Ada", "lastname": "Lovelace", "username": "ada",
-		"password": "secure-password-123", "repeatPassword": "secure-password-123",
 		"accesslevel": "user",
 	}
 	for name, value := range fields {
@@ -659,26 +687,45 @@ func TestPostUserCreatesUserWithHashedPassword(t *testing.T) {
 	request.Header.Set("Content-Type", writer.FormDataContentType())
 	response := serveAsLoggedInUser(t, repo, request, repo.PostUser)
 
-	if response.Code != http.StatusSeeOther || db.insertedUsers != 1 {
+	if response.Code != http.StatusCreated || db.insertedUsers != 1 {
 		t.Fatalf("status = %d, inserted users = %d", response.Code, db.insertedUsers)
 	}
-	if err := bcrypt.CompareHashAndPassword([]byte(db.user.Password), []byte(fields["password"])); err != nil {
-		t.Fatal("stored password is not a valid hash of the submitted password")
+	if !db.user.PasswordResetRequired {
+		t.Fatal("new user is not required to reset their password")
 	}
 	if db.user.AccessLevel != "user" || db.user.Username != "ada" {
 		t.Fatalf("unexpected inserted user: %+v", db.user)
 	}
+	if response.Header().Get("Cache-Control") != "no-store, max-age=0" {
+		t.Fatalf("cache-control = %q", response.Header().Get("Cache-Control"))
+	}
+	const marker = `<code id="temporary-password">`
+	html := response.Body.String()
+	start := strings.Index(html, marker)
+	if start < 0 {
+		t.Fatal("temporary password was not shown to the administrator")
+	}
+	start += len(marker)
+	end := strings.Index(html[start:], "</code>")
+	if end < 0 {
+		t.Fatal("temporary password was not closed in the response")
+	}
+	temporaryPassword := html[start : start+end]
+	if len(temporaryPassword) < 12 {
+		t.Fatalf("generated temporary password is too short: %d characters", len(temporaryPassword))
+	}
+	if err := bcrypt.CompareHashAndPassword([]byte(db.user.Password), []byte(temporaryPassword)); err != nil {
+		t.Fatal("stored password is not a valid hash of the displayed temporary password")
+	}
 }
 
-func TestPostUserRejectsMismatchedPasswords(t *testing.T) {
+func TestPostUserRejectsMissingRequiredFields(t *testing.T) {
 	db := &handlerTestDB{}
 	repo := handlerTestRepo(db)
 	var body bytes.Buffer
 	writer := multipart.NewWriter(&body)
 	fields := map[string]string{
-		"firstname": "Ada", "lastname": "Lovelace", "username": "ada",
-		"password": "secure-password-123", "repeatPassword": "different-password",
-		"accesslevel": "user",
+		"firstname": "Ada",
 	}
 	for name, value := range fields {
 		if err := writer.WriteField(name, value); err != nil {
@@ -703,7 +750,7 @@ func TestPostResetUpdatesPasswordForSessionUser(t *testing.T) {
 	form := url.Values{"password": {"new-secure-password"}, "repeatPassword": {"new-secure-password"}}
 	request := httptest.NewRequest(http.MethodPost, "/admin/resetPassword", strings.NewReader(form.Encode()))
 	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	response := serveAsUser(t, repo, request, repo.PostReset, models.User{Username: "ada"})
+	response := serveAsUser(t, repo, request, repo.PostReset, models.User{ID: 9, Username: "ada", PasswordResetRequired: true})
 
 	if response.Code != http.StatusSeeOther || response.Header().Get("Location") != "/admin/dashboard" || db.resetUsers != 1 {
 		t.Fatalf("status = %d, location = %q, reset count = %d", response.Code, response.Header().Get("Location"), db.resetUsers)
@@ -714,6 +761,9 @@ func TestPostResetUpdatesPasswordForSessionUser(t *testing.T) {
 	if db.user.Username != "ada" {
 		t.Fatalf("reset the wrong user: %+v", db.user)
 	}
+	if db.user.PasswordResetRequired {
+		t.Fatal("password reset did not clear the reset-required flag")
+	}
 }
 
 func TestPostResetRejectsMismatchedPasswords(t *testing.T) {
@@ -722,7 +772,7 @@ func TestPostResetRejectsMismatchedPasswords(t *testing.T) {
 	form := url.Values{"password": {"new-secure-password"}, "repeatPassword": {"different-password"}}
 	request := httptest.NewRequest(http.MethodPost, "/admin/resetPassword", strings.NewReader(form.Encode()))
 	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	response := serveAsUser(t, repo, request, repo.PostReset, models.User{Username: "ada"})
+	response := serveAsUser(t, repo, request, repo.PostReset, models.User{ID: 9, Username: "ada", PasswordResetRequired: true})
 	if response.Code != http.StatusOK || db.resetUsers != 0 {
 		t.Fatalf("status = %d, reset calls = %d", response.Code, db.resetUsers)
 	}
@@ -874,7 +924,7 @@ func TestPostLoginAndPostResetHandleRepositoryErrors(t *testing.T) {
 		form := url.Values{"password": {"new-secure-password"}, "repeatPassword": {"new-secure-password"}}
 		request := httptest.NewRequest(http.MethodPost, "/admin/resetPassword", strings.NewReader(form.Encode()))
 		request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-		response := serveAsUser(t, repo, request, repo.PostReset, models.User{Username: "ada"})
+		response := serveAsUser(t, repo, request, repo.PostReset, models.User{ID: 9, Username: "ada", PasswordResetRequired: true})
 		if response.Code != http.StatusOK || db.resetUsers != 1 {
 			t.Fatalf("status = %d, resets = %d", response.Code, db.resetUsers)
 		}

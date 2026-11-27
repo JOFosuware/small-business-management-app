@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/gob"
+	"errors"
 	"flag"
 	"fmt"
 	"log"
@@ -47,7 +48,10 @@ func main() {
 		Handler: routes.Routes(&app),
 	}
 
-	log.Fatal(srv.ListenAndServe())
+	infoLog.Printf("Starting web server on port %s", portNumber)
+	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		errorLog.Fatalf("web server failed on port %s: %v", portNumber, err)
+	}
 }
 
 func run() (*driver.DB, error) {

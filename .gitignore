@@ -6,3 +6,4 @@ postsqlinstall.sh
 oseeea
 run.sh
 .idea/
+database.yml

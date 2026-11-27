@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"log"
@@ -68,6 +69,8 @@ func main() {
 		WriteTimeout:      5 * time.Second,
 	}
 
-	infoLog.Printf("Starting Back end server on port %s\n", portNumber)
-	log.Fatal(srv.ListenAndServe())
+	infoLog.Printf("Starting API server on port %s", portNumber)
+	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		errorLog.Fatalf("API server failed on port %s: %v", portNumber, err)
+	}
 }

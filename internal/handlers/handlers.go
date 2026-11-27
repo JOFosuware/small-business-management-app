@@ -1,8 +1,10 @@
 package handlers
 
 import (
+	"crypto/rand"
 	"crypto/subtle"
 	"database/sql"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"log"
@@ -125,12 +127,16 @@ func (m *Repository) PostLogin(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if user.PasswordResetRequired {
+		user.Password = ""
 		m.App.Session.Put(r.Context(), "user", user)
-		render.Template(w, r, "reset.page.html", &models.TemplateData{})
 		m.App.Session.Put(r.Context(), "user_id", user.ID)
+		render.Template(w, r, "reset.page.html", &models.TemplateData{
+			Data: make(map[string]interface{}),
+		})
 		return
 	}
 
+	user.Password = ""
 	m.App.Session.Put(r.Context(), "user_id", user.ID)
 	m.App.Session.Put(r.Context(), "user", user)
 	m.App.Session.Put(r.Context(), "flash", "Logged in successfully")
@@ -180,28 +186,14 @@ func (m *Repository) PostUser(w http.ResponseWriter, r *http.Request) {
 	firstName := r.Form.Get("firstname")
 	lastName := r.Form.Get("lastname")
 	username := r.Form.Get("username")
-	password := r.Form.Get("password")
-	repeatPassword := r.Form.Get("repeatPassword")
 	form := forms.New(r.PostForm)
-	form.Required("firstname", "lastname", "username", "accesslevel", "password", "repeatPassword")
-	form.MinLength("password", 12)
-	if password != repeatPassword {
-		form.Errors.Add("repeatPassword", "Passwords do not match")
-	}
+	form.Required("firstname", "lastname", "username", "accesslevel")
 	if accessLevel := r.Form.Get("accesslevel"); accessLevel != "user" && accessLevel != "superuser" {
 		form.Errors.Add("accesslevel", "Select a valid access level")
 	}
 	if !form.Valid() {
-		m.App.Session.Put(r.Context(), "error", "Please check the user details and password")
+		m.App.Session.Put(r.Context(), "error", "Please check the user details")
 		http.Redirect(w, r, "/admin/signup", http.StatusSeeOther)
-		return
-	}
-
-	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
-	if err != nil {
-		m.App.Session.Put(r.Context(), "error", "Couldn't process password! try again")
-		http.Redirect(w, r, "/admin/signup", http.StatusSeeOther)
-		m.App.ErrorLog.Println("error hashing password", err)
 		return
 	}
 
@@ -209,13 +201,14 @@ func (m *Repository) PostUser(w http.ResponseWriter, r *http.Request) {
 	userImage, _, imageErr := r.FormFile("userPhoto")
 	if imageErr == nil {
 		defer userImage.Close()
-		usrImage, err = helpers.ProcessImage(userImage)
+		processedImage, err := helpers.ProcessImage(userImage)
 		if err != nil {
 			m.App.Session.Put(r.Context(), "error", "Can't process user photo")
 			http.Redirect(w, r, "/admin/signup", http.StatusSeeOther)
 			m.App.ErrorLog.Println(err)
 			return
 		}
+		usrImage = processedImage
 	} else if !errors.Is(imageErr, http.ErrMissingFile) {
 		m.App.Session.Put(r.Context(), "error", "Can't read user photo")
 		http.Redirect(w, r, "/admin/signup", http.StatusSeeOther)
@@ -223,15 +216,31 @@ func (m *Repository) PostUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	temporaryPassword, err := newTemporaryPassword()
+	if err != nil {
+		m.App.Session.Put(r.Context(), "error", "Couldn't create account credentials; try again")
+		http.Redirect(w, r, "/admin/signup", http.StatusSeeOther)
+		m.App.ErrorLog.Println("error generating temporary password", err)
+		return
+	}
+	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(temporaryPassword), bcrypt.DefaultCost)
+	if err != nil {
+		m.App.Session.Put(r.Context(), "error", "Couldn't create account credentials; try again")
+		http.Redirect(w, r, "/admin/signup", http.StatusSeeOther)
+		m.App.ErrorLog.Println("error hashing temporary password", err)
+		return
+	}
+
 	user := models.User{
-		FirstName:   firstName,
-		LastName:    lastName,
-		Username:    username,
-		Password:    string(hashedPassword),
-		AccessLevel: r.Form.Get("accesslevel"),
-		Image:       usrImage,
-		CreatedAt:   time.Now(),
-		UpdatedAt:   time.Now(),
+		FirstName:             firstName,
+		LastName:              lastName,
+		Username:              username,
+		Password:              string(hashedPassword),
+		PasswordResetRequired: true,
+		AccessLevel:           r.Form.Get("accesslevel"),
+		Image:                 usrImage,
+		CreatedAt:             time.Now(),
+		UpdatedAt:             time.Now(),
 	}
 
 	u, err := m.DB.FetchUser(username)
@@ -257,8 +266,22 @@ func (m *Repository) PostUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	m.App.Session.Put(r.Context(), "flash", fmt.Sprintf("User %s created!", user.Username))
-	http.Redirect(w, r, "/admin/signup", http.StatusSeeOther)
+	w.Header().Set("Cache-Control", "no-store, max-age=0")
+	w.Header().Set("Pragma", "no-cache")
+	w.WriteHeader(http.StatusCreated)
+	if err := render.Template(w, r, "usercreated.page.html", &models.TemplateData{
+		Data: map[string]interface{}{
+			"metadata": models.FormMetaData{
+				Section: "User",
+				Message: "User Created",
+				Url:     "/admin/signup",
+			},
+			"username":          user.Username,
+			"temporaryPassword": temporaryPassword,
+		},
+	}); err != nil {
+		m.App.ErrorLog.Println("error rendering new user credentials", err)
+	}
 }
 
 // PostReset handles request for reseting user password
@@ -282,6 +305,10 @@ func (m *Repository) PostReset(w http.ResponseWriter, r *http.Request) {
 			Data: data,
 		})
 		m.App.ErrorLog.Println("User session error: ", err)
+		return
+	}
+	if !user.PasswordResetRequired {
+		http.Redirect(w, r, "/admin/dashboard", http.StatusSeeOther)
 		return
 	}
 
@@ -314,6 +341,7 @@ func (m *Repository) PostReset(w http.ResponseWriter, r *http.Request) {
 	}
 
 	usr := models.User{
+		ID:       user.ID,
 		Username: user.Username,
 		Password: string(hashedPassword),
 	}
@@ -328,8 +356,19 @@ func (m *Repository) PostReset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	user.Password = ""
+	user.PasswordResetRequired = false
+	m.App.Session.Put(r.Context(), "user", user)
 	m.App.Session.Put(r.Context(), "flash", "Logged in successfully")
 	http.Redirect(w, r, "/admin/dashboard", http.StatusSeeOther)
+}
+
+func newTemporaryPassword() (string, error) {
+	randomBytes := make([]byte, 24)
+	if _, err := rand.Read(randomBytes); err != nil {
+		return "", err
+	}
+	return base64.RawURLEncoding.EncodeToString(randomBytes), nil
 }
 
 // PostDeveloper ceates one superuser for the developer
@@ -386,7 +425,8 @@ func (m *Repository) PostDeveloper(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !created {
-		http.Error(w, "initial setup has already been completed", http.StatusForbidden)
+		m.App.InfoLog.Println("initial superuser setup refused: the configured users table is not empty")
+		http.Error(w, "initial setup is blocked because the configured database already contains a user account", http.StatusForbidden)
 		return
 	}
 

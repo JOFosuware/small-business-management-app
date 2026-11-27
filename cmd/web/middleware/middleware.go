@@ -39,6 +39,19 @@ func Auth(next http.Handler) http.Handler {
 			http.Redirect(w, r, "/", http.StatusSeeOther)
 			return
 		}
+		user, ok := Session.Get(r.Context(), "user").(models.User)
+		if ok {
+			if user.Password != "" {
+				user.Password = ""
+				Session.Put(r.Context(), "user", user)
+			}
+			if user.PasswordResetRequired &&
+				(r.Method != http.MethodPost || r.URL.Path != "/admin/resetPassword") {
+				Session.Put(r.Context(), "error", "Change your password to continue")
+				http.Redirect(w, r, "/", http.StatusSeeOther)
+				return
+			}
+		}
 		next.ServeHTTP(w, r)
 	})
 }

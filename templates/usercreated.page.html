@@ -1,0 +1,28 @@
+{{template "admin" .}} {{define "content"}}
+<main id="main" class="main">
+  <div class="pagetitle">
+    <h1>User Created</h1>
+    <nav>
+      <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a href="/admin/dashboard">Home</a></li>
+        <li class="breadcrumb-item">User</li>
+        <li class="breadcrumb-item active">Created</li>
+      </ol>
+    </nav>
+  </div>
+
+  <section class="section">
+    <div class="card">
+      <div class="card-body">
+        <h5 class="card-title">Account for {{index .Data "username"}} created</h5>
+        <p>
+          This unique temporary password is shown only once. Share it with the user
+          through a separate secure channel. They must choose a new password at first sign-in.
+        </p>
+        <p><code id="temporary-password">{{index .Data "temporaryPassword"}}</code></p>
+        <a class="btn btn-primary" href="/admin/signup">Create another user</a>
+      </div>
+    </div>
+  </section>
+</main>
+{{end}}

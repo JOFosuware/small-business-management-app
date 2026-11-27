@@ -59,7 +59,7 @@ func TestCreateInitialSuperuserCommitsOnlyForEmptyUserTable(t *testing.T) {
 		}
 	})
 
-	t.Run("does not replace an existing account", func(t *testing.T) {
+	t.Run("refuses bootstrap when any account exists", func(t *testing.T) {
 		repo, mock := newMockRepository(t)
 		mock.ExpectBegin()
 		mock.ExpectExec(regexp.QuoteMeta("select pg_advisory_xact_lock(805306368, 1)")).
@@ -131,20 +131,28 @@ func TestUserRepositoryMethods(t *testing.T) {
 			FirstName: "Ada", LastName: "Lovelace", Username: "ada", Password: "hash",
 			AccessLevel: "user", Image: []byte{4}, CreatedAt: time.Now(), UpdatedAt: time.Now(),
 		}
-		mock.ExpectQuery(`insert into users \(first_name, last_name, user_name,\s+password, user_image, access_level, created_at, updated_at\)\s+values \(\$1, \$2, \$3, \$4, \$5, \$6, \$7, \$8\) returning id`).
+		user.PasswordResetRequired = true
+		mock.ExpectQuery(`insert into users \(first_name, last_name, user_name,\s+password, user_image, access_level, password_reset_required, created_at, updated_at\)\s+values \(\$1, \$2, \$3, \$4, \$5, \$6, \$7, \$8, \$9\) returning id`).
 			WithArgs(user.FirstName, user.LastName, user.Username, user.Password, user.Image,
-				user.AccessLevel, user.CreatedAt, user.UpdatedAt).
+				user.AccessLevel, user.PasswordResetRequired, user.CreatedAt, user.UpdatedAt).
 			WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow(4))
 		id, err := repo.InsertUser(user)
 		if err != nil || id != 4 {
 			t.Fatalf("InsertUser() = %d, %v; want 4, nil", id, err)
 		}
 
-		mock.ExpectExec(`update users\s+set password = \$1, password_reset_required = false, updated_at = \$2\s+where\s+user_name = \$3`).
-			WithArgs("new-hash", sqlmock.AnyArg(), "ada").
+		mock.ExpectExec(`update users\s+set password = \$1, password_reset_required = false, updated_at = \$2\s+where id = \$3`).
+			WithArgs("new-hash", sqlmock.AnyArg(), 4).
 			WillReturnResult(sqlmock.NewResult(0, 1))
-		if err := repo.ResetUser(models.User{Username: "ada", Password: "new-hash"}); err != nil {
+		if err := repo.ResetUser(models.User{ID: 4, Password: "new-hash"}); err != nil {
 			t.Fatal(err)
+		}
+
+		mock.ExpectExec(`update users\s+set password = \$1, password_reset_required = false, updated_at = \$2\s+where id = \$3`).
+			WithArgs("missing-hash", sqlmock.AnyArg(), 999).
+			WillReturnResult(sqlmock.NewResult(0, 0))
+		if err := repo.ResetUser(models.User{ID: 999, Password: "missing-hash"}); err == nil {
+			t.Fatal("ResetUser succeeded when no user was updated")
 		}
 	})
 }

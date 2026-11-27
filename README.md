@@ -19,6 +19,8 @@ This is a web-based application designed to help small businesses manage their i
 ## Features
 
 *   **User Management:** Secure user authentication with login, logout, and password reset functionality.
+    New accounts receive a unique, generated temporary password shown once to the administrator;
+    users must change it at first sign-in. Deliver temporary passwords through a separate secure channel.
 *   **Product Management:** Easily add, edit, delete, and search for products in your inventory.
 *   **Inventory Control:** Keep track of stock levels and increase product quantities as needed.
 *   **Customer & Contract Management:** Manage customer information and contracts, including witness details for agreements.

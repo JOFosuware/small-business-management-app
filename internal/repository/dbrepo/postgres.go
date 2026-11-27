@@ -73,8 +73,8 @@ func (m *postgresDBRepo) InsertUser(u models.User) (int, error) {
 
 	query := `
 		insert into users (first_name, last_name, user_name,
-		 password, user_image, access_level, created_at, updated_at) 
-		values ($1, $2, $3, $4, $5, $6, $7, $8) returning id
+		 password, user_image, access_level, password_reset_required, created_at, updated_at)
+		values ($1, $2, $3, $4, $5, $6, $7, $8, $9) returning id
 	`
 	err := m.DB.QueryRowContext(ctx, query,
 		u.FirstName,
@@ -83,6 +83,7 @@ func (m *postgresDBRepo) InsertUser(u models.User) (int, error) {
 		u.Password,
 		u.Image,
 		u.AccessLevel,
+		u.PasswordResetRequired,
 		u.CreatedAt,
 		u.UpdatedAt,
 	).Scan(&newID)
@@ -102,17 +103,22 @@ func (m *postgresDBRepo) ResetUser(u models.User) error {
 	query := `
 			update users
 				set password = $1, password_reset_required = false, updated_at = $2
-			where
-				user_name = $3
+			where id = $3
 	`
-	_, err := m.DB.ExecContext(ctx, query,
+	result, err := m.DB.ExecContext(ctx, query,
 		u.Password,
 		time.Now(),
-		u.Username,
+		u.ID,
 	)
-
 	if err != nil {
 		return err
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if affected != 1 {
+		return errors.New("password reset did not update a user")
 	}
 
 	return nil

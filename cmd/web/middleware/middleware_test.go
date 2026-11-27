@@ -83,6 +83,57 @@ func TestAuthRedirectsUnauthenticatedRequest(t *testing.T) {
 	}
 }
 
+func TestAuthRequiresPasswordResetBeforeProtectedRoutes(t *testing.T) {
+	tests := []struct {
+		name        string
+		method      string
+		path        string
+		wantAllowed bool
+	}{
+		{name: "dashboard", method: http.MethodGet, path: "/admin/dashboard"},
+		{name: "API", method: http.MethodGet, path: "/api/list-customers/1"},
+		{name: "reset post", method: http.MethodPost, path: "/admin/resetPassword", wantAllowed: true},
+		{name: "reset get", method: http.MethodGet, path: "/admin/resetPassword"},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			session := scs.New()
+			Session = session
+			helpers.NewHandlers(&config.AppConfig{Session: session})
+
+			called := false
+			protected := Auth(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+				called = true
+			}))
+			handler := session.LoadAndSave(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				session.Put(r.Context(), "user_id", 1)
+				session.Put(r.Context(), "user", models.User{
+					ID: 1, Password: "old-password-hash", PasswordResetRequired: true,
+				})
+				protected.ServeHTTP(w, r)
+				user, _ := session.Get(r.Context(), "user").(models.User)
+				if user.Password != "" {
+					t.Error("password hash remained in the session")
+				}
+			}))
+			response := httptest.NewRecorder()
+			handler.ServeHTTP(response, httptest.NewRequest(test.method, test.path, nil))
+
+			if called != test.wantAllowed {
+				t.Fatalf("protected handler called = %t, want %t", called, test.wantAllowed)
+			}
+			if test.wantAllowed && response.Code != http.StatusOK {
+				t.Fatalf("allowed reset response = %d, want %d", response.Code, http.StatusOK)
+			}
+			if !test.wantAllowed &&
+				(response.Code != http.StatusSeeOther || response.Header().Get("Location") != "/") {
+				t.Fatalf("blocked response = %d, location %q; want redirect to login", response.Code, response.Header().Get("Location"))
+			}
+		})
+	}
+}
+
 func TestSuperuserRequiresSuperuserRole(t *testing.T) {
 	for _, test := range []struct {
 		name string
