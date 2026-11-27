@@ -1,13 +1,13 @@
 ifeq ($(OS),Windows_NT)
 EXECUTABLE_EXT := .exe
-START_BACK = powershell -NoProfile -Command "Start-Process -FilePath 'dist/shopit_api.exe'"
-START_FRONT = powershell -NoProfile -Command "Start-Process -FilePath 'dist/shopit_web.exe'"
+START_BACK = powershell -NoProfile -Command "Start-Process -FilePath 'dist/shopit_api.exe' -ArgumentList '-production=false'"
+START_FRONT = powershell -NoProfile -Command "Start-Process -FilePath 'dist/shopit_web.exe' -ArgumentList '-production=false'"
 STOP_BACK = powershell -NoProfile -Command "$$ErrorActionPreference = 'Stop'; $$process = Get-Process -Name 'shopit_api' -ErrorAction SilentlyContinue; if ($$process) { $$process | Stop-Process }; exit 0"
 STOP_FRONT = powershell -NoProfile -Command "$$ErrorActionPreference = 'Stop'; $$process = Get-Process -Name 'shopit_web' -ErrorAction SilentlyContinue; if ($$process) { $$process | Stop-Process }; exit 0"
 else
 EXECUTABLE_EXT :=
-START_BACK = ./dist/shopit_api &
-START_FRONT = ./dist/shopit_web &
+START_BACK = ./dist/shopit_api -production=false &
+START_FRONT = ./dist/shopit_web -production=false &
 STOP_BACK = pkill -SIGTERM -f "shopit_api"
 STOP_FRONT = pkill -SIGTERM -f "shopit_web"
 endif

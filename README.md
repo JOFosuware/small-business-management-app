@@ -76,7 +76,8 @@ This is a web-based application designed to help small businesses manage their i
 
 2.  **Set up the database:**
     *   Create a PostgreSQL database.
-    *   Configure production with `DATABASE_URL`. For local development, set `DB_PASSWORD` and run each server with `-production=false` (or provide the existing database flags). The application no longer contains a fallback database password.
+    *   For local development, copy `.env.example` to `.env` and set `DB_PASSWORD`, `API_TOKEN`, and `SETUP_TOKEN`. The application loads `.env` when either server starts; variables already set in the process environment take precedence. `.env` is ignored by Git. `make start` runs both services with `-production=false`, using the local PostgreSQL defaults. `DATABASE_URL`, when set, takes precedence over those defaults.
+    *   For production, configure `DATABASE_URL` and the other secrets through your deployment environment or secret manager, not a committed `.env` file. The application no longer contains a fallback database password.
     *   Apply the database migrations located in the `/migrations` directory to set up the required tables.
     *   For an existing installation, also apply the migrations
         `20261118135800_add_customer_next_payment_date` and

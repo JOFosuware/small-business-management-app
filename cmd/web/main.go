@@ -27,6 +27,10 @@ var infoLog *log.Logger
 var errorLog *log.Logger
 
 func main() {
+	if err := config.LoadEnv(); err != nil {
+		log.Fatal(err)
+	}
+
 	db, err := run()
 	if err != nil {
 		log.Fatal(err)

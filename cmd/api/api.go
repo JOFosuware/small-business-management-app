@@ -16,6 +16,10 @@ import (
 )
 
 func main() {
+	if err := config.LoadEnv(); err != nil {
+		log.Fatal(err)
+	}
+
 	inProduction := flag.Bool("production", true, "application is in production")
 	dbHost := flag.String("dbhost", "localhost", "Database host")
 	dbName := flag.String("dbname", "sbma", "Database name")
